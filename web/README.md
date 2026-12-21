@@ -2,6 +2,8 @@
 
 The bot writes a static site to `www/` relative to its working directory. Serve that directory alone. The browser needs no bot token, database credentials, Node.js, or API server.
 
+For a fresh VPS and an existing database, follow the [installation and migration guide](DEPLOY.md).
+
 ## Enable a board
 
 Publishing makes repost text, author names, avatars, scores, Discord links and image URLs visible to everyone who can access the site. Discord channel permissions and manager roles do not protect these files. Only select a board whose content can be shared with that audience.
