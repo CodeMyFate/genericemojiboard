@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>Sobboard</title>
+<style>
+* { box-sizing: border-box }
+:root { --line: #303037; --muted: #aaaab6; --lilac: #ba9aff }
+body { margin: 0; background: #08080b; color: #faf9ff; font: 16px/1.55 system-ui, sans-serif }
+header { border-bottom: 3px solid var(--line); background: radial-gradient(#24232e 1px,transparent 1px) 0 0 / 16px 16px }
+.wrap { width: min(1350px, 90%); margin: auto }
+header .wrap, nav, .byline, footer { display: flex; align-items: center; gap: 10px }
+header .wrap { justify-content: space-between; padding: clamp(32px,5vw,72px) 0 }
+h1 { font: 900 clamp(30px,7.9vw,96px)/1 monospace; letter-spacing: -.08em; margin: 0; text-shadow: 4px 4px #6637d2 }
+header p { margin: 14px 0 0; color: #c0bbd0; font-size: clamp(13px,2vw,17px) }
+svg { width: min(28%,250px); flex: none }
+nav { margin: 28px 0 22px; font: bold 14px monospace }
+button { background: transparent; color: var(--muted); border: 2px solid var(--line); padding: 8px 15px; font: inherit; cursor: pointer }
+button[aria-pressed=true] { color: #08080b; background: var(--lilac); border-color: var(--lilac) }
+button:hover, article:hover { border-color: var(--lilac) }
+:focus-visible { outline: 3px solid #ffe166; outline-offset: 4px }
+#count, time, a { margin-left: auto; color: var(--muted); font: 13px monospace }
+#status { text-align: center; color: var(--muted); margin: 12vh 0 }
+#status:empty { display: none }
+main { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(330px,100%),1fr)); column-gap: 18px; grid-auto-rows: 1px; align-items: start; padding-bottom: 40px }
+article { border: 3px solid var(--line); background: #101014; padding: 20px; overflow-wrap: anywhere; min-width: 0 }
+.byline { font-size: 15px }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: #403065; color: #eee; display: grid; place-items: center; flex: none }
+time { white-space: nowrap }
+article p { white-space: pre-wrap; color: #dedce6; margin: 16px 0 }
+.media { width: 100%; display: block; margin-top: 16px; max-height: 480px; object-fit: contain; background: black }
+footer { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line) }
+.score { background: #2c204a; color: #e1d3ff; padding: 5px 10px; font: bold 15px monospace }
+a { text-decoration: none }
+a:hover { color: var(--lilac); text-decoration: underline }
+</style>
+<header>
+  <div class="wrap">
+    <div><h1>Sobboard</h1><p>Messages that made the server cry.</p></div>
+    <svg viewBox="0 0 72 40" shape-rendering="crispEdges" aria-hidden="true">
+      <path fill="#ba9aff" d="M3 18h4v-4h2v4h4v2H9v4H7v-4H3zM57 5h3V2h2v3h3v2h-3v3h-2V7h-3zM62 29h2v-2h2v2h2v2h-2v2h-2v-2h-2z"/>
+      <path fill="#ffe272" d="M29 2h14v3h6v5h4v6h2v10h-3v5h-5v4H25v-4h-5v-5h-3V16h2v-6h4V5h6z"/>
+      <path fill="#16121d" d="M23 13h5v-3h4v5h-9zM40 10h4v3h5v2h-9zM31 24h2v-3h6v3h2v7H31z"/>
+      <path fill="#68d5ff" d="M24 15h6v21h-6zM42 15h6v21h-6zM15 36h42v2H15z"/>
+      <path fill="white" d="M25 17h2v10h-2zM43 17h2v10h-2zM33 24h6v2h-6z"/>
+    </svg>
+  </div>
+</header>
+<div class="wrap">
+  <nav aria-label="Sort posts">
+    <button aria-pressed="true">Latest</button><button aria-pressed="false">Top</button>
+    <span id="count"></span>
+  </nav>
+  <div id="status" role="status">Loading posts…</div>
+  <main></main>
+</div>
+<template>
+  <article>
+    <div class="byline"><span class="avatar"></span><strong></strong><time></time></div>
+    <p></p>
+    <footer><span class="score"></span><a target="_blank" rel="noopener">Open in Discord ↗</a></footer>
+  </article>
+</template>
+<script>
+const feed = document.querySelector('main')
+const statusLine = document.querySelector('#status')
+const buttons = document.querySelectorAll('button')
+let posts = [], previous, topFirst = false
+
+// Size grid items after images load and whenever a column changes width.
+const sizes = new ResizeObserver(entries => {
+  for (const {target} of entries) target.style.gridRowEnd = 'span ' + (target.offsetHeight + 18)
+})
+function picture(url, className, alt) {
+  const img = new Image()
+  img.className = className
+  img.alt = alt
+  img.loading = 'lazy'
+  img.onerror = () => img.remove()
+  img.src = url
+  return img
+}
+function card(post) {
+  const el = document.querySelector('template').content.firstElementChild.cloneNode(true)
+  el.querySelector('strong').textContent = post.author
+  const avatar = el.querySelector('.avatar')
+  avatar.textContent = post.author.slice(0, 1).toUpperCase()
+  if (post.avatar) {
+    const img = picture(post.avatar, 'avatar', '')
+    img.onerror = () => img.replaceWith(avatar)
+    avatar.replaceWith(img)
+  }
+  const date = new Date(post.time)
+  const time = el.querySelector('time')
+  time.dateTime = date.toISOString()
+  time.title = date.toLocaleString()
+  time.textContent = date.toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'})
+  const body = el.querySelector('p')
+  body.textContent = post.text
+  if (post.image) body.after(picture(post.image, 'media', 'Image shared by ' + post.author))
+  el.querySelector('.score').textContent = '😭 ' + post.points
+  el.querySelector('a').href = post.url
+  return el
+}
+function render() {
+  const sorted = topFirst ? [...posts].sort((a,b) => b.points - a.points) : posts
+  sizes.disconnect()
+  feed.replaceChildren(...sorted.map(card))
+  for (const item of feed.children) sizes.observe(item)
+  document.querySelector('#count').textContent = posts.length + (posts.length === 1 ? ' post' : ' posts')
+}
+buttons.forEach((button, i) => button.onclick = () => {
+  topFirst = i === 1
+  buttons.forEach(b => b.setAttribute('aria-pressed', b === button))
+  render()
+})
+async function update() {
+  try {
+    const response = await fetch('./feed.json', {cache:'no-store'})
+    if (!response.ok) throw Error()
+    const data = await response.text()
+    if (data !== previous) {
+      posts = JSON.parse(data)
+      render()
+      previous = data
+    }
+    statusLine.textContent = posts.length ? '' : 'No posts yet. React with 😭 in Discord to get started.'
+  } catch {
+    statusLine.textContent = 'Couldn’t refresh posts. Retrying shortly…'
+  } finally {
+    setTimeout(update, 10000)
+  }
+}
+update()
+</script>
+</html>

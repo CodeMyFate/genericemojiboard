@@ -4,3 +4,6 @@
 debug/
 target/
 **/*.rs.bk
+
+# Generated static site
+/www/
