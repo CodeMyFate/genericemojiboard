@@ -1,6 +1,7 @@
 use std::env;
 
 use dotenv::dotenv;
+use twilight_model::id::{Id, marker::RoleMarker};
 
 pub struct Config {
     pub token: String,
@@ -11,6 +12,7 @@ pub struct Config {
     pub error_channel: Option<u64>,
     pub development: bool,
     pub owner_ids: Vec<u64>,
+    pub starboard_manager_role_ids: Vec<Id<RoleMarker>>,
     pub bot_id: u64,
     pub main_guild: Option<u64>,
     pub patron_role: Option<u64>,
@@ -46,6 +48,8 @@ impl Config {
                 .map(|item| item.trim().parse().expect("invalid owner id"))
                 .collect()
         });
+        let starboard_manager_role_ids =
+            parse_manager_roles(&env::var("STARBOARD_MANAGER_ROLE_IDS").unwrap_or_default());
         let bot_id = env::var("BOT_ID")
             .expect("No BOT_ID.")
             .parse()
@@ -66,6 +70,7 @@ impl Config {
             error_channel,
             development,
             owner_ids: owner_ids.unwrap_or_default(),
+            starboard_manager_role_ids,
             bot_id,
             main_guild,
             patron_role,
@@ -73,4 +78,25 @@ impl Config {
             proxy,
         }
     }
+}
+
+fn parse_manager_roles(value: &str) -> Vec<Id<RoleMarker>> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .unwrap_or_else(|err| {
+            eprintln!("Invalid ID in STARBOARD_MANAGER_ROLE_IDS ({err}). Disabling /starboards.");
+            Vec::new()
+        })
+}
+
+#[test]
+fn manager_roles_reject_invalid_lists() {
+    assert_eq!(parse_manager_roles("1, 2"), [Id::new(1), Id::new(2)]);
+    assert!(parse_manager_roles("").is_empty());
+    assert!(parse_manager_roles("1,invalid").is_empty());
+    assert!(parse_manager_roles("0").is_empty());
 }
