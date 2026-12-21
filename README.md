@@ -12,6 +12,7 @@ A pretty good starboard bot.
  - Per-channel setting overrides
  - Per-role permissions
  - Autostar channels
+ - [Static Sobboard website](web/README.md)
 
 ## Quickstart
  - Use `/starboards create name: starboard-name channel: #starboard` to create a starboard.

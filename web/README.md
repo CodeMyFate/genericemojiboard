@@ -1,0 +1,41 @@
+# Sobboard
+
+The bot writes a static site to `www/` relative to its working directory. Serve that directory alone. The browser needs no bot token, database credentials, Node.js, or API server.
+
+## Enable a board
+
+Publishing makes repost text, author names, avatars, scores, Discord links and image URLs visible to everyone who can access the site. Discord channel permissions and manager roles do not protect these files. Only select a board whose content can be shared with that audience.
+
+1. Look up the board in the bot's PostgreSQL database.
+
+   ```sql
+   SELECT id, guild_id, name, channel_id, private FROM starboards;
+   ```
+
+2. Set `WEB_STARBOARD_ID=1` in the bot environment if the chosen board has database ID 1. This is the numeric board ID, separate from the Discord channel ID. Leave the variable unset to disable export.
+3. Build and start one instance of the bot from the repository root. The HTML is embedded at compile time, so rebuild after editing `web/index.html`.
+
+   ```sh
+   cargo build --locked
+   ./target/debug/starboard
+   ```
+
+4. Once the bot connects, preview the generated site from another terminal.
+
+   ```sh
+   python3 -m http.server 8080 --bind 127.0.0.1 --directory www
+   ```
+
+   Open [localhost:8080](http://127.0.0.1:8080). Add a qualifying reaction, then check that the new card appears without reloading.
+
+## Hosting
+
+Point a static server at `www/` or share that folder with your web host. For a container, mount a writable directory at `/www` for the bot's nonroot user (UID 65532) and mount it read-only for the web server. Use a dedicated directory because the exporter owns `index.html` and `feed.json`. Disable caching for `feed.json`. A separate host that only receives a one-time copy will need ongoing file synchronization.
+
+The bot checks the newest 100 reposts every five seconds and replaces the feed atomically when it changes. Browsers check every ten seconds. Initial backfill can take longer as the bot fetches uncached reposts from Discord. It reads the main embed, skips quoted replies, and shows the primary Discord-hosted image when available. Media URLs can expire. The Discord link opens the repost.
+
+Private, disabled and premium-locked boards produce an empty feed. NSFW and trashed entries are excluded. The last successful files remain on disk if the bot stops, export is disabled, or a refresh fails. To take the site offline, stop serving those files and clear any cached copies.
+
+## Upstream
+
+[Ship](https://github.com/purduehackers/ship) is pinned in `web/ship` as a reference. Run `git submodule update --init web/ship` to populate it in a fresh checkout. The standalone HTML uses an original pixel illustration and a responsive card layout. It does not ship upstream fonts, images, or server code.
