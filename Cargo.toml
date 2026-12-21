@@ -15,6 +15,7 @@ twilight-validate = "0.18"
 twilight-interactions = "0.18"
 
 async-trait = "0.1.91"
+base64 = "0.22"
 cached = "2.0.2"
 chrono = "0.4.45"
 dashmap = "6.2.1"
