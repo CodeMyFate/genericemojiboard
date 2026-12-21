@@ -1,0 +1,3 @@
+[submodule "web/ship"]
+	path = web/ship
+	url = https://github.com/purduehackers/ship.git
