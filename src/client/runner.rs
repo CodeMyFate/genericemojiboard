@@ -40,6 +40,9 @@ pub async fn run(bot: StarboardBot) {
     }
 
     // start background tasks
+    if let Some(id) = bot.config.web_starboard_id {
+        tokio::spawn(super::web::run(bot.clone(), id));
+    }
     tokio::spawn(loop_update_posroles(bot.clone()));
     tokio::spawn(loop_expire_premium(bot.clone()));
     tokio::spawn(patreon_loop(bot.clone()));

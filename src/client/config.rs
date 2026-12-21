@@ -14,6 +14,7 @@ pub struct Config {
     pub owner_ids: Vec<u64>,
     pub starboard_manager_role_ids: Vec<Id<RoleMarker>>,
     pub bot_id: u64,
+    pub web_starboard_id: Option<i32>,
     pub main_guild: Option<u64>,
     pub patron_role: Option<u64>,
     pub supporter_role: Option<u64>,
@@ -50,6 +51,16 @@ impl Config {
         });
         let starboard_manager_role_ids =
             parse_manager_roles(&env::var("STARBOARD_MANAGER_ROLE_IDS").unwrap_or_default());
+        let web_starboard_id =
+            env::var("WEB_STARBOARD_ID")
+                .ok()
+                .and_then(|value| match value.trim().parse::<i32>() {
+                    Ok(id) if id > 0 => Some(id),
+                    _ => {
+                        eprintln!("Invalid WEB_STARBOARD_ID. Web export disabled.");
+                        None
+                    }
+                });
         let bot_id = env::var("BOT_ID")
             .expect("No BOT_ID.")
             .parse()
@@ -72,6 +83,7 @@ impl Config {
             owner_ids: owner_ids.unwrap_or_default(),
             starboard_manager_role_ids,
             bot_id,
+            web_starboard_id,
             main_guild,
             patron_role,
             supporter_role,

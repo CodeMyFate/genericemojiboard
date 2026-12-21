@@ -2,6 +2,7 @@
 FROM docker.io/rust:1.100-bookworm AS builder
 WORKDIR /app
 COPY src src
+COPY web/index.html web/index.html
 COPY Cargo.toml Cargo.toml
 COPY Cargo.lock Cargo.lock
 COPY .sqlx .sqlx
