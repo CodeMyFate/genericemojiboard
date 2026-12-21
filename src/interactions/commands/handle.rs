@@ -7,10 +7,17 @@ use crate::{
 
 macro_rules! match_commands {
     ($ctx:expr, $($cmd_name:expr => $command:ty),* $(,)?) => {
-        let cmd_inp_data = $ctx.data.clone().into();
         match &*$ctx.data.name {
             $(
-                $cmd_name => <$command>::from_interaction(cmd_inp_data)?.callback($ctx).await?,
+                $cmd_name => {
+                    // Construct only the selected future on a separate stack frame in debug builds.
+                    fn run(ctx: CommandCtx) -> impl Future<Output = StarboardResult<()>> {
+                        Box::pin(async move {
+                            <$command>::from_interaction(ctx.data.clone().into())?.callback(ctx).await
+                        })
+                    }
+                    run($ctx).await?;
+                }
             )*
             unknown => eprintln!("Unknown command: {}", unknown),
         }
