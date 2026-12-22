@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM starboard_messages WHERE message_id=$1 AND starboard_id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7fd8e8f5f805eeb215ee99b2ca5e25a9bf035a51c2707af40f842157ded62c51"
+}

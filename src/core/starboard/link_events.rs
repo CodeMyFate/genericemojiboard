@@ -58,6 +58,21 @@ pub async fn handle_message_delete(
             break 'out false;
         }
 
+        // Deleting a legacy repost must not unpublish its web entry.
+        if bot.config.web_only {
+            let cleared = sqlx::query!(
+                "UPDATE starboard_messages SET starboard_message_id=NULL
+                 WHERE starboard_id=$1 AND starboard_message_id=$2",
+                bot.config.web_starboard_id,
+                message_id_i64,
+            )
+            .execute(&bot.pool)
+            .await?;
+            if cleared.rows_affected() > 0 {
+                return Ok(());
+            }
+        }
+
         // this means that a starboard message was deleted, so we want to remove that
         // from the database so that the affected starboard can resend it without
         // needing force=true

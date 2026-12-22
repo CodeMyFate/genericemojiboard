@@ -42,7 +42,13 @@ async fn main() -> ExitCode {
 
     init_tracing();
 
-    let config = Config::from_env();
+    let config = match Config::from_env() {
+        Ok(config) => config,
+        Err(reason) => {
+            eprintln!("{reason}");
+            return ExitCode::FAILURE;
+        }
+    };
 
     let bot = match StarboardBot::new(config).await {
         Ok(val) => val,

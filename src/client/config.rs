@@ -14,6 +14,7 @@ pub struct Config {
     pub owner_ids: Vec<u64>,
     pub starboard_manager_role_ids: Vec<Id<RoleMarker>>,
     pub bot_id: u64,
+    pub web_only: bool,
     pub web_starboard_id: Option<i32>,
     pub main_guild: Option<u64>,
     pub patron_role: Option<u64>,
@@ -22,7 +23,11 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn from_env() -> Self {
+    pub fn is_web_only(&self, id: i32) -> bool {
+        self.web_only && self.web_starboard_id == Some(id)
+    }
+
+    pub fn from_env() -> Result<Self, &'static str> {
         match dotenv() {
             Ok(_) => {}
             Err(why) => eprintln!("Failed to load .env: {why}"),
@@ -61,6 +66,12 @@ impl Config {
                         None
                     }
                 });
+        let web_only = match env::var("WEB_ONLY").as_deref() {
+            Ok("true") if web_starboard_id.is_some() => true,
+            Ok("true") => return Err("WEB_ONLY requires a valid WEB_STARBOARD_ID"),
+            Ok("false") | Err(env::VarError::NotPresent) => false,
+            _ => return Err("WEB_ONLY must be true or false"),
+        };
         let bot_id = env::var("BOT_ID")
             .expect("No BOT_ID.")
             .parse()
@@ -72,7 +83,7 @@ impl Config {
 
         let proxy = env::var("PROXY").ok();
 
-        Config {
+        Ok(Config {
             token,
             patreon_token,
             shards,
@@ -83,12 +94,13 @@ impl Config {
             owner_ids: owner_ids.unwrap_or_default(),
             starboard_manager_role_ids,
             bot_id,
+            web_only,
             web_starboard_id,
             main_guild,
             patron_role,
             supporter_role,
             proxy,
-        }
+        })
     }
 }
 

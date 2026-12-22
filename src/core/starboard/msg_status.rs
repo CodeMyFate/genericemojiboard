@@ -24,16 +24,19 @@ pub async fn get_message_status(
 ) -> StarboardResult<MessageStatus> {
     let deleted = matches!(message_obj, MessageResult::Missing);
 
-    let guild_id = config.starboard.guild_id.into_id();
-    let sb_channel_id = config.starboard.channel_id.into_id();
-    let sb_is_nsfw = bot
-        .cache
-        .fog_channel_nsfw(bot, guild_id, sb_channel_id)
-        .await?;
-
-    let sb_is_nsfw = match sb_is_nsfw {
-        Some(val) => val,
-        None => return Ok(MessageStatus::Update(config.resolved.link_edits)),
+    let sb_is_nsfw = if bot.config.is_web_only(config.starboard.id) {
+        false
+    } else {
+        let guild_id = config.starboard.guild_id.into_id();
+        let channel_id = config.starboard.channel_id.into_id();
+        match bot
+            .cache
+            .fog_channel_nsfw(bot, guild_id, channel_id)
+            .await?
+        {
+            Some(val) => val,
+            None => return Ok(MessageStatus::Update(config.resolved.link_edits)),
+        }
     };
 
     if (deleted && config.resolved.link_deletes)

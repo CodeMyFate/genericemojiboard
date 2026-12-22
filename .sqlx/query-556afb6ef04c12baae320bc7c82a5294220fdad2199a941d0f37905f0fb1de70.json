@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE starboard_messages SET last_known_point_count=$1\n             WHERE message_id=$2 AND starboard_id=$3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "556afb6ef04c12baae320bc7c82a5294220fdad2199a941d0f37905f0fb1de70"
+}

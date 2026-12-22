@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE starboard_messages SET starboard_message_id=NULL\n                 WHERE starboard_id=$1 AND starboard_message_id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "73f772c89cd256b606815e0ec482aabfeeaadf9a9adf43375d104a490819d77b"
+}

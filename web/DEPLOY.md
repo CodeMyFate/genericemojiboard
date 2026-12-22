@@ -108,6 +108,7 @@ services:
       BOT_ID: ${BOT_ID:?missing BOT_ID}
       STARBOARD_MANAGER_ROLE_IDS: ${STARBOARD_MANAGER_ROLE_IDS:?missing manager roles}
       WEB_STARBOARD_ID: ${WEB_STARBOARD_ID:?missing board ID}
+      WEB_ONLY: ${WEB_ONLY:-false}
       SHARDS: "1"
       DEVELOPMENT: "false"
       RUST_LOG: info

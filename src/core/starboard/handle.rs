@@ -237,13 +237,55 @@ impl RefreshStarboard {
         .await?;
 
         let orig_message = self.refresh.get_orig_message().await?;
-        let sql_message = self.refresh.get_sql_message().await?;
+        let sb_msg = self.get_starboard_message().await?;
+        let action = get_message_status(
+            &self.refresh.bot,
+            &self.config,
+            &orig,
+            &orig_message,
+            points,
+            violates_exclusive_group,
+            self.refresh.is_premium,
+        )
+        .await?;
+
+        let pool = &self.refresh.bot.pool;
+        let board_id = self.config.starboard.id;
+        let web_only = self.refresh.bot.config.is_web_only(board_id);
+        let repost = if let Some(entry) = sb_msg {
+            if !matches!(action, MessageStatus::Remove) {
+                if points != i32::from(entry.last_known_point_count) {
+                    entry.set_last_point_count(pool, points as i16).await?;
+                } else if !force {
+                    return Ok((false, true));
+                }
+            }
+
+            let Some(repost) = entry.starboard_message_id.filter(|_| !web_only) else {
+                if matches!(action, MessageStatus::Remove) {
+                    entry.remove(pool).await?;
+                    return Ok((false, false));
+                }
+                return Ok((false, true));
+            };
+            Some(repost)
+        } else {
+            if !matches!(action, MessageStatus::Send(_)) {
+                return Ok((false, false));
+            }
+            if web_only {
+                StarboardMessage::create(pool, orig.message_id, None, board_id, points).await?;
+                return Ok((false, true));
+            }
+            None
+        };
+
         let ref_msg = if let MessageResult::Ok(msg) = &orig_message {
             if let Some(id) = msg.referenced_message {
                 self.refresh
                     .bot
                     .cache
-                    .fog_message(&self.refresh.bot, sql_message.channel_id.into_id(), id)
+                    .fog_message(&self.refresh.bot, orig.channel_id.into_id(), id)
                     .await?
                     .into_option()
             } else {
@@ -253,45 +295,20 @@ impl RefreshStarboard {
             None
         };
 
-        let sb_msg = self.get_starboard_message().await?;
         let embedder = Embedder {
             bot: self.refresh.bot.clone(),
             points,
             config: self.config.clone(),
             orig_message,
             referenced_message: ref_msg,
-            orig_sql_message: sql_message,
+            orig_sql_message: orig.clone(),
             is_premium: self.refresh.is_premium,
         };
 
-        let action = get_message_status(
-            &self.refresh.bot,
-            &self.config,
-            &orig,
-            &embedder.orig_message,
-            points,
-            violates_exclusive_group,
-            self.refresh.is_premium,
-        )
-        .await?;
-
-        if let Some(sb_msg) = sb_msg {
-            if !force
-                && points == sb_msg.last_known_point_count as i32
-                && !matches!(action, MessageStatus::Remove)
-            {
-                return Ok((false, true));
-            }
-            StarboardMessage::set_last_point_count(
-                &self.refresh.bot.pool,
-                sb_msg.starboard_message_id,
-                points as i16,
-            )
-            .await?;
-
+        if let Some(repost) = repost {
             let (retry, deleted) = match action {
                 MessageStatus::Remove => {
-                    let sb_message_id = sb_msg.starboard_message_id.into_id();
+                    let sb_message_id = repost.into_id();
                     self.refresh
                         .bot
                         .cache
@@ -314,11 +331,7 @@ impl RefreshStarboard {
                         (false, false)
                     } else {
                         let deleted = embedder
-                            .edit(
-                                &self.refresh.bot,
-                                sb_msg.starboard_message_id.into_id(),
-                                !full_update,
-                            )
+                            .edit(&self.refresh.bot, repost.into_id(), !full_update)
                             .await?;
                         (deleted, deleted)
                     }
@@ -326,16 +339,11 @@ impl RefreshStarboard {
             };
 
             if deleted {
-                StarboardMessage::delete(&self.refresh.bot.pool, sb_msg.starboard_message_id)
-                    .await?;
+                StarboardMessage::delete(&self.refresh.bot.pool, repost).await?;
             }
 
             Ok((retry, !deleted))
         } else {
-            if !matches!(action, MessageStatus::Send(_)) {
-                return Ok((false, false));
-            }
-
             let msg = embedder.send(&self.refresh.bot).await;
             let msg = match msg {
                 Ok(msg) => msg,
@@ -351,7 +359,7 @@ impl RefreshStarboard {
             StarboardMessage::create(
                 &self.refresh.bot.pool,
                 orig.message_id,
-                msg.id.get_i64(),
+                Some(msg.id.get_i64()),
                 self.config.starboard.id,
                 points,
             )

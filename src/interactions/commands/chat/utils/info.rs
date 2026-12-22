@@ -85,19 +85,22 @@ impl Info {
 
             let link = sb_msg
                 .map(|m| {
+                    let Some(repost) = m.starboard_message_id else {
+                        return "Web only".to_string();
+                    };
                     let channel_id = if ctx
                         .bot
                         .cache
                         .is_channel_forum(guild_id, config.starboard.channel_id.into_id())
                     {
-                        m.starboard_message_id
+                        repost
                     } else {
                         config.starboard.channel_id
                     };
 
-                    fmt_message_link(guild_id, channel_id, m.starboard_message_id)
+                    let link = fmt_message_link(guild_id, channel_id, repost);
+                    format!("[jump]({link})")
                 })
-                .map(|link| format!("[jump]({link})"))
                 .unwrap_or_else(|| "Not on starboard.".to_string());
             emb = emb.field(
                 EmbedFieldBuilder::new(

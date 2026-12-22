@@ -30,11 +30,17 @@ Publishing makes repost text, author names, avatars, scores, Discord links and i
 
    Open [localhost:8080](http://127.0.0.1:8080). Add a qualifying reaction, then check that the new card appears without reloading.
 
+## Web-only mode
+
+Set `WEB_ONLY=true` alongside `WEB_STARBOARD_ID` in the bot environment. For Compose, add `WEB_ONLY: "true"` under the bot service's `environment`. The default is false. Back up PostgreSQL before the first restart. SQLx applies the nullable repost ID migration automatically.
+
+This suppresses automatic Discord reposts, edits and deletions for the selected board only. Existing Discord posts remain. The site reads original messages, links to them and sorts by their creation time. Unavailable originals disappear from the feed. Ensure the bot can read the source channels and that their messages are suitable for the site's audience. If you turn web-only mode off, new qualifying posts resume Discord delivery. Entries without a repost ID remain web-only until they leave the board.
+
 ## Hosting
 
 Point a static server at `www/` or share that folder with your web host. For a container, mount a writable directory at `/www` for the bot's nonroot user (UID 65532) and mount it read-only for the web server. Use a dedicated directory because the exporter owns `index.html` and `feed.json`. Disable caching for `feed.json`. A separate host that only receives a one-time copy will need ongoing file synchronization.
 
-The bot checks the newest 100 reposts every five seconds and replaces the feed atomically when it changes. Browsers check every ten seconds. Initial backfill can take longer as the bot fetches uncached reposts from Discord. It reads the main embed, skips quoted replies, and shows the primary Discord-hosted image when available. Media URLs can expire. The Discord link opens the repost.
+The bot checks the newest 100 reposts every five seconds and replaces the feed atomically when it changes. Browsers check every ten seconds. Initial backfill can take longer as the bot fetches uncached reposts from Discord. In default mode it reads the main embed, skips quoted replies, and shows the primary Discord-hosted image when available. Media URLs can expire. The Discord link opens the repost.
 
 Private, disabled and premium-locked boards produce an empty feed. NSFW and trashed entries are excluded. The last successful files remain on disk if the bot stops, export is disabled, or a refresh fails. To take the site offline, stop serving those files and clear any cached copies.
 
