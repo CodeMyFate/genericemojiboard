@@ -4,6 +4,8 @@
 
 Keep the existing deployment directory, Compose project name, database volume, and bot settings. The Starboard name applies to the website and the Purdue Hackers ID application. Select the existing Discord board by its configured `WEB_STARBOARD_ID`.
 
+For host-managed Caddy, follow this upgrade section. The Caddy administrator handles configuration validation and reload using the host installation. The fresh-install commands for the Compose `web` service only apply when Caddy runs in that Compose project.
+
 1. In the [Purdue Hackers ID dashboard](https://id.purduehackers.com/), create a sign-in application named **Starboard**. Select `openid` and enter the exact **Redirect URL**, such as `https://starboard.example.com/callback`, using the real public HTTPS hostname. Copy the client ID. If you enable a confidential client, also copy the generated client secret.
 2. Add these entries to the private `.env` next to the production Compose file. Generate `STARBOARD_SESSION_SECRET` once with `openssl rand -hex 32` and paste the output. Remove the `PH_ID_CLIENT_SECRET` line for a public client. Use the hostname alone for `DOMAIN`.
 
@@ -41,8 +43,12 @@ Keep the existing deployment directory, Compose project name, database volume, a
    podman compose logs --tail=50 bot starboard-web
    ```
 
-5. Check read access from the web container with `podman compose exec starboard-web sh -c 'test -r /srv/index.html && test -r /srv/feed.json'`. If Podman relies on a host supplementary group to read the export, add `group_add: [keep-groups]` to the web service using the same runtime as the bot. For host-managed Caddy, check that `curl -sSI http://127.0.0.1:8080/feed.json` returns HTTP 401.
+5. Check read access from the web container with `podman compose exec starboard-web sh -c 'test -r /srv/index.html && test -r /srv/feed.json'`. If the files exist on the host but the read check fails under rootless Podman, see [export access under rootless Podman](#export-access-under-rootless-podman). For host-managed Caddy, check that `curl -sSI http://127.0.0.1:8080/feed.json` returns HTTP 401. Both checks must pass. The anonymous request is rejected before the service reads the file.
 6. Hand off the proxy change to the Caddy administrator, then run the public checks in [step 8](#8-serve-the-site-over-https).
+
+### Export access under rootless Podman
+
+From the deployment directory, check whether both export files exist with `ls -ld ./www ./www/index.html ./www/feed.json`. If either file is missing, check the bot logs and its `/www` bind mount. If both exist but are unreadable in the web container, map the deployment user's host identity to the Node image's user by adding `userns_mode: "keep-id:uid=1000,gid=1000"` to the `starboard-web` service. Where the bot already uses `group_add: [keep-groups]` for access via a host group, add that setting to the web service using the same runtime. Keep the `./www:/srv:ro` mount. Recreate only the web service with `podman compose up -d --no-deps --force-recreate starboard-web` and rerun both checks. [Podman user namespaces and groups](https://docs.podman.io/en/stable/markdown/podman-run.1.html)
 
 ### Caddy handoff for the sysadmin
 
@@ -204,7 +210,15 @@ volumes:
   caddy_config:
 ```
 
-Create the Caddy configuration.
+Build the bot and sign-in service. This step applies with either Caddy setup.
+
+```bash
+sudo docker compose config --quiet
+sudo docker compose pull db
+sudo docker compose build bot starboard-web
+```
+
+If Caddy runs in this Compose project, create and validate its configuration. For host-managed Caddy, proceed to step 4 and use the [Caddy handoff](#caddy-handoff-for-the-sysadmin) when you reach step 8.
 
 ```bash
 cat > Caddyfile <<'EOF'
@@ -212,9 +226,7 @@ cat > Caddyfile <<'EOF'
     reverse_proxy starboard-web:8080
 }
 EOF
-sudo docker compose config --quiet
-sudo docker compose pull db web
-sudo docker compose build bot starboard-web
+sudo docker compose pull web
 sudo docker compose run --rm --no-deps web caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 ```
 
@@ -223,6 +235,16 @@ A Rust release build may take several minutes. Build before scheduling downtime.
 ## 4. Prepare an empty PostgreSQL 18 target
 
 Start **only** the database. The bot applies SQLx migrations at startup, which would create conflicting tables before the restore.
+
+For Podman Compose providers without `up --wait`, run these commands from the production Compose directory as the deployment user. Wait for `pg_isready` to report `accepting connections` before listing the databases. If it keeps reporting that PostgreSQL is unavailable, inspect `podman compose logs --tail=50 db`.
+
+```bash
+podman compose up -d db
+podman compose exec db pg_isready -h 127.0.0.1 -U postgres -d postgres
+podman compose exec -T db psql -X -U postgres -d postgres -c '\l'
+```
+
+For Docker Compose, use its built-in readiness wait.
 
 ```bash
 sudo docker compose up -d --wait db
