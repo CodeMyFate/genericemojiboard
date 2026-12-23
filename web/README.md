@@ -1,8 +1,8 @@
-# Sobboard
+# Starboard
 
-The bot writes a static site to `www/` relative to its working directory. Serve that directory alone. The browser needs no bot token, database credentials, Node.js, or API server.
+The bot writes the site and feed to `www/` relative to its working directory. The Starboard web server serves those files to anyone who signs in with a Purdue Hackers ID.
 
-For a fresh VPS and an existing database, follow the [installation and migration guide](DEPLOY.md).
+Follow the [deployment guide](DEPLOY.md) for an upgrade or fresh installation. The bot writes the files, the Starboard web service handles sign-in, and Caddy routes the public hostname to that service.
 
 ## Enable a board
 
@@ -22,7 +22,7 @@ Publishing makes repost text, author names, avatars, scores, Discord links and i
    ./target/debug/starboard
    ```
 
-4. Once the bot connects, preview the generated site from another terminal.
+4. Once the bot connects, preview the generated site locally from another terminal. This loopback-only preview serves the raw export without sign-in. Use the hosting setup below to verify the ID flow.
 
    ```sh
    python3 -m http.server 8080 --bind 127.0.0.1 --directory www
@@ -36,23 +36,37 @@ Set `WEB_ONLY=true` alongside `WEB_STARBOARD_ID` in the bot environment. For Com
 
 This suppresses automatic Discord reposts, edits and deletions for the selected board only. Existing Discord posts remain. The site reads original messages, links to them and sorts by their creation time. Unavailable originals disappear from the feed. Ensure the bot can read the source channels and that their messages are suitable for the site's audience. If you turn web-only mode off, new qualifying posts resume Discord delivery. Entries without a repost ID remain web-only until they leave the board.
 
-## Hosting
+## Hosting with Purdue Hackers ID
 
-Point a static server at `www/` or share that folder with your web host. For a container, mount a writable directory at `/www` for the bot's nonroot user (UID 65532) and mount it read-only for the web server. Use a dedicated directory because the exporter owns `index.html` and `feed.json`. Disable caching for `feed.json`. A separate host that only receives a one-time copy will need ongoing file synchronization.
+1. In the [Purdue Hackers ID dashboard](https://id.purduehackers.com/), register a Starboard sign-in application. Enable the `openid` scope and register the exact redirect URI `https://YOUR_DOMAIN/callback`. For example, register `https://starboard.example.com/callback` for the public origin `https://starboard.example.com`. The web server supports public and confidential clients. A confidential client uses its secret with HTTP Basic authentication. [Purdue Hackers ID integration guide](https://github.com/purduehackers/id/blob/main/README.md)
+2. Pass the following variables to the web service. With the provided Compose example, set `DOMAIN` in the deployment `.env` and Compose sets `STARBOARD_ORIGIN`. For a standalone `npm start`, export the variables into the process environment.
+
+   | Variable | Value |
+   | --- | --- |
+   | `STARBOARD_ORIGIN` | Public HTTPS origin, such as `https://starboard.example.com`, without a trailing slash |
+   | `PH_ID_CLIENT_ID` | Client ID from the dashboard |
+   | `PH_ID_CLIENT_SECRET` | Client secret for a confidential client. Leave unset for a public client |
+   | `STARBOARD_SESSION_SECRET` | Output of `openssl rand -hex 32` |
+   | `STARBOARD_WWW` | Path to the export directory. The container defaults to `/srv` and a process started from `web/` defaults to `../www` |
+
+3. Run the web service behind the site's HTTPS reverse proxy. Build the supplied container, or run `npm ci --omit=dev` and `npm start` from `web/` on Node.js 24. It listens on port 8080. Mount the bot export read-only into the web service. Route all paths for the hostname to this service. Remove any direct static routes or alternate public origins for `www/`, and invalidate previously cached copies if applicable. [Compose setup and Caddy handoff](DEPLOY.md#upgrade-an-existing-deployment)
+
+Visitors without a session see sign-in on `/` and receive HTTP 401 from `/feed.json`. Any Purdue Hackers ID can sign in, including a self-created account. Starboard sessions expire after one hour.
 
 The bot checks the newest 100 reposts every five seconds and replaces the feed atomically when it changes. Browsers check every ten seconds. Initial backfill can take longer as the bot fetches uncached reposts from Discord. In default mode it reads the main embed, skips quoted replies, and shows the primary Discord-hosted image when available. Media URLs can expire. The Discord link opens the repost.
 
-Private, disabled and premium-locked boards produce an empty feed. NSFW and trashed entries are excluded. The last successful files remain on disk if the bot stops, export is disabled, or a refresh fails. To take the site offline, stop serving those files and clear any cached copies.
+Private, disabled and premium-locked boards produce an empty feed. NSFW and trashed entries are excluded. The last successful files remain on disk if the bot stops, export is disabled, or a refresh fails. To take the site offline, stop the web service. The sign-in gate protects the page and feed. Discord-hosted media and previously downloaded copies follow their own access rules.
 
 ## Editing the website
 
 The Astro page lives in [`src/pages/index.astro`](src/pages/index.astro). The [Purdue Hackers component registry](https://components.purduehackers.com/) supplies the components in `src/components/ph/` and the theme in `src/ph.css`. The theme loads its fonts from the registry. [Ship](https://github.com/purduehackers/ship) remains an optional design reference.
 
-Use Node.js 22.12 or newer. From the repository root, regenerate `web/index.html` after editing the frontend.
+Use Node.js 24. From the repository root, regenerate `web/index.html` after editing the frontend.
 
 ```sh
 npm --prefix web ci
 npm --prefix web run build
+npm --prefix web test
 ```
 
 Commit the generated HTML with the source edits and rebuild the bot. The existing Rust and container builds use the generated file directly.

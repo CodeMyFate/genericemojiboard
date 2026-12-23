@@ -4,7 +4,7 @@ const page = await readFile(new URL("../dist/index.html", import.meta.url), "utf
 
 // The Rust exporter serves the HTML and feed.json only.
 if (/<script\b[^>]*\bsrc=|<link\b[^>]*\brel=["']?(?:stylesheet|modulepreload)\b/.test(page)) {
-  throw new Error("The Sobboard page must include all scripts and styles inline.");
+  throw new Error("The Starboard page must include all scripts and styles inline.");
 }
 
 const generated = page.replace(/^<!doctype html>/i, "$&\n<!-- Generated from web/src by npm run build. -->\n");

@@ -6,7 +6,7 @@ import Card from "../components/ph/Card.astro";
 import Link from "../components/ph/Link.astro";
 import PageHeader from "../components/ph/PageHeader.astro";
 import SegmentedToggle from "../components/ph/SegmentedToggle.astro";
-import SobboardArt from "../components/SobboardArt.astro";
+import StarboardArt from "../components/StarboardArt.astro";
 import "../site.css";
 
 const sortOptions = [
@@ -20,14 +20,13 @@ const sortOptions = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="referrer" content="no-referrer" />
     <meta name="color-scheme" content="light" />
-    <title>Sobboard</title>
+    <title>Starboard</title>
   </head>
   <body>
-    <PageHeader title="Sobboard" class="hero">
+    <PageHeader title="Starboard" class="hero">
       <p>Messages that made the server cry.</p>
-      <SobboardArt />
+      <StarboardArt />
     </PageHeader>
     <main class="wrap">
       <div class="feed-toolbar">
@@ -43,8 +42,13 @@ const sortOptions = [
     </main>
     <footer class="site-footer">
       <div class="wrap">
-        Pixel icons by <Link href="https://github.com/hackernoon/pixel-icon-library">HackerNoon</Link>
-        · <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link>
+        <span>
+          Pixel icons by <Link href="https://github.com/hackernoon/pixel-icon-library">HackerNoon</Link>
+          · <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link>
+        </span>
+        <form action="/logout" method="post">
+          <Button type="submit" variant="ghost" size="sm">Sign out</Button>
+        </form>
       </div>
     </footer>
 

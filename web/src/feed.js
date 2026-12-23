@@ -77,6 +77,12 @@ function showStatus(message) {
 async function update() {
   try {
     const response = await fetch("./feed.json", { cache: "no-store" });
+    if (response.status === 401) {
+      feed.replaceChildren();
+      count.textContent = "";
+      window.location.replace("/");
+      return;
+    }
     if (!response.ok) throw new Error("Feed request failed");
 
     const data = await response.text();
@@ -88,9 +94,8 @@ async function update() {
     showStatus(posts.length ? "" : "No posts yet. React with 😭 in Discord to get started.");
   } catch {
     showStatus("Couldn’t refresh posts. Retrying shortly…");
-  } finally {
-    setTimeout(update, 10000);
   }
+  setTimeout(update, 10000);
 }
 
 update();

@@ -1,4 +1,60 @@
-# Sobboard installation and PostgreSQL migration
+# Starboard installation and PostgreSQL migration
+
+## Upgrade an existing deployment
+
+Keep the existing deployment directory, Compose project name, database volume, and bot settings. The Starboard name applies to the website and the Purdue Hackers ID application. Select the existing Discord board by its configured `WEB_STARBOARD_ID`.
+
+1. In the [Purdue Hackers ID dashboard](https://id.purduehackers.com/), create a sign-in application named **Starboard**. Select `openid` and enter the exact **Redirect URL**, such as `https://starboard.example.com/callback`, using the real public HTTPS hostname. Copy the client ID. If you enable a confidential client, also copy the generated client secret.
+2. Add these entries to the private `.env` next to the production Compose file. Generate `STARBOARD_SESSION_SECRET` once with `openssl rand -hex 32` and paste the output. Remove the `PH_ID_CLIENT_SECRET` line for a public client. Use the hostname alone for `DOMAIN`.
+
+   ```dotenv
+   DOMAIN=starboard.example.com
+   PH_ID_CLIENT_ID=your-registered-client-id
+   PH_ID_CLIENT_SECRET=your-confidential-client-secret
+   STARBOARD_SESSION_SECRET=your-generated-64-character-hex-value
+   ```
+
+3. For host-managed Caddy, add this entry under `services:` in the existing Compose file. These paths assume the checkout is in `app/` and the bot already writes to the deployment's `www/`. With containerized Caddy on the same Compose network, use the service and Caddy configuration in [step 3](#3-configure-the-server).
+
+   ```yaml
+   starboard-web:
+     build:
+       context: ./app/web
+       dockerfile: Containerfile
+     restart: unless-stopped
+     environment:
+       STARBOARD_ORIGIN: https://${DOMAIN:?missing domain}
+       PH_ID_CLIENT_ID: ${PH_ID_CLIENT_ID:?missing Purdue Hackers ID client ID}
+       PH_ID_CLIENT_SECRET: ${PH_ID_CLIENT_SECRET:-}
+       STARBOARD_SESSION_SECRET: ${STARBOARD_SESSION_SECRET:?missing session secret}
+     volumes:
+       - ./www:/srv:ro
+     ports:
+       - "127.0.0.1:8080:8080"
+   ```
+
+4. From the existing deployment directory, with the updated checkout in `app/`, build and start both services. On Docker use `sudo docker compose` in place of `podman compose`.
+
+   ```sh
+   podman compose build bot starboard-web
+   podman compose up -d --no-deps bot starboard-web
+   podman compose logs --tail=50 bot starboard-web
+   ```
+
+5. Check read access from the web container with `podman compose exec starboard-web sh -c 'test -r /srv/index.html && test -r /srv/feed.json'`. If Podman relies on a host supplementary group to read the export, add `group_add: [keep-groups]` to the web service using the same runtime as the bot. For host-managed Caddy, check that `curl -sSI http://127.0.0.1:8080/feed.json` returns HTTP 401.
+6. Hand off the proxy change to the Caddy administrator, then run the public checks in [step 8](#8-serve-the-site-over-https).
+
+### Caddy handoff for the sysadmin
+
+In the existing HTTPS site block for the Starboard hostname, replace the static file handlers for the Starboard export with the following directive. It routes the home page, login, callback, logout, and feed through the same web service. Keep TLS on the public hostname and remove any other public route or hostname that serves the export directory directly.
+
+```caddyfile
+reverse_proxy 127.0.0.1:8080
+```
+
+If the host port is already taken, change the host side of the Compose mapping and the Caddy upstream to the same available port. The container still listens on port 8080. Validate and reload the active Caddy configuration using the host's existing service procedure.
+
+## Fresh installation
 
 This procedure assumes a fresh Ubuntu 24.04 x86-64 VPS, a sudo-capable SSH user, and Docker Engine with rootful Compose. Run the commands in Bash. Stop on any error. If you already operate a web server, use the existing-server option in step 8.
 
@@ -15,9 +71,9 @@ git log -1 --oneline
 git push -u origin feature/sobboard-web
 ```
 
-Only committed files travel through Git. The web branch includes the static page and the exporter. Neither the Ship submodule nor Bun is needed to build the bot. Make sure you have the existing Discord bot token, numeric bot ID and manager role IDs in your secret manager before stopping the local process. Keep the same Discord application and guild. No new bot invite is needed.
+Only committed files travel through Git. The web branch includes the page, the exporter, and the Starboard sign-in service. Neither the Ship submodule nor Bun is needed to build the bot. Make sure you have the existing Discord bot token, numeric bot ID and manager role IDs in your secret manager before stopping the local process. Keep the same Discord application and guild. No new bot invite is needed.
 
-On the VPS, point a DNS A record such as `sob.example.com` to its public IP. Only add AAAA if IPv6 works. Allow SSH from your administration address and inbound TCP 80 and 443 for Caddy. Keep database ports 5432 and 5433 closed. Check the hosting provider's firewall as well. Caddy needs a reachable domain for [automatic HTTPS](https://caddyserver.com/docs/automatic-https).
+On the VPS, point a DNS A record such as `starboard.example.com` to its public IP. Only add AAAA if IPv6 works. Allow SSH from your administration address and inbound TCP 80 and 443 for Caddy. Keep database ports 5432 and 5433 closed. Check the hosting provider's firewall as well. Caddy needs a reachable domain for [automatic HTTPS](https://caddyserver.com/docs/automatic-https).
 
 ## 2. Install Docker and clone on the VPS
 
@@ -39,46 +95,50 @@ sudo docker compose version
 Use a GitHub read-only deploy key for a private repository. If your repository is public, you can use `https://github.com/CodeMyFate/genericemojiboard.git` instead.
 
 ```bash
-mkdir -p ~/sobboard
-cd ~/sobboard
+mkdir -p ~/starboard
+cd ~/starboard
 chmod 700 .
 git clone --branch feature/sobboard-web git@github.com:CodeMyFate/genericemojiboard.git app
 git -C app log -1 --oneline
 sudo install -d -o 65532 -g 65532 -m 0755 www
 ```
 
-For an existing clean clone at `~/sobboard/app`, replace the clone command with `git -C app fetch origin`, `git -C app switch feature/sobboard-web`, then `git -C app pull --ff-only`. Check that the local and remote commit hashes match.
+For an existing clean clone at `~/starboard/app`, replace the clone command with `git -C app fetch origin`, `git -C app switch feature/sobboard-web`, then `git -C app pull --ff-only`. Check that the local and remote commit hashes match.
 
-**Run all VPS Compose commands from `~/sobboard`.** The supplied `app/compose.yml` is for development. The production file below builds from `app/Containerfile`, keeps secrets outside the build context, and mounts the generated site separately.
+**Run all VPS Compose commands from `~/starboard`.** The supplied `app/compose.yml` is for development. The production file below builds from `app/Containerfile`, keeps secrets outside the build context, and mounts the generated site separately.
 
 ## 3. Configure the server
 
 Generate new database passwords **once**, before initializing the database. The file creation below refuses to overwrite an existing .env. Preserve these credentials across deployments.
 
 ```bash
-cd ~/sobboard
+cd ~/starboard
 (
   set -euC
   umask 077
   cat > .env <<EOF
 PG_ADMIN_PASSWORD=$(openssl rand -hex 32)
 APP_PASSWORD=$(openssl rand -hex 32)
+STARBOARD_SESSION_SECRET=$(openssl rand -hex 32)
+PH_ID_CLIENT_ID=
 DISCORD_TOKEN=
 BOT_ID=
 STARBOARD_MANAGER_ROLE_IDS=
 WEB_STARBOARD_ID=1
-DOMAIN=sob.example.com
+DOMAIN=starboard.example.com
 EOF
 )
 nano .env
 ```
 
-Enter your Discord token, bot ID, comma-separated manager role IDs, and real domain. An empty manager list blocks everyone from `/starboards`. Confirm the database board ID in step 6. ID 1 was Sobboard in the original database. If you used optional settings like `OWNER_IDS`, `ERROR_CHANNEL_ID`, `MAIN_GUILD`, Patreon or support roles, add each needed value to .env **and** the bot's environment mapping below. Do not set optional numeric values to empty strings. Production mode enables notifications.
+Enter your Discord token, bot ID, comma-separated manager role IDs, and real domain. An empty manager list blocks everyone from `/starboards`. Confirm the database board ID in step 6. If you used optional settings like `OWNER_IDS`, `ERROR_CHANNEL_ID`, `MAIN_GUILD`, Patreon or support roles, add each needed value to .env **and** the bot's environment mapping below. Do not set optional numeric values to empty strings. Production mode enables notifications.
 
-Create `~/sobboard/compose.yaml` with this content.
+Register the Purdue Hackers ID application and fill in `PH_ID_CLIENT_ID` in the private `.env`. Add `PH_ID_CLIENT_SECRET` for a confidential client. [Hosting with Purdue Hackers ID](README.md#hosting-with-purdue-hackers-id)
+
+Create `~/starboard/compose.yaml` with this content.
 
 ```yaml
-name: sobboard
+name: starboard
 services:
   db:
     image: postgres:18
@@ -114,6 +174,18 @@ services:
       RUST_LOG: info
     volumes:
       - ./www:/www
+  starboard-web:
+    build:
+      context: ./app/web
+      dockerfile: Containerfile
+    restart: unless-stopped
+    environment:
+      STARBOARD_ORIGIN: https://${DOMAIN:?missing domain}
+      PH_ID_CLIENT_ID: ${PH_ID_CLIENT_ID:?missing Purdue Hackers ID client ID}
+      PH_ID_CLIENT_SECRET: ${PH_ID_CLIENT_SECRET:-}
+      STARBOARD_SESSION_SECRET: ${STARBOARD_SESSION_SECRET:?missing session secret}
+    volumes:
+      - ./www:/srv:ro
   web:
     image: caddy:2
     restart: unless-stopped
@@ -124,7 +196,6 @@ services:
       - "443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./www:/srv:ro
       - certificates:/data
       - caddy_config:/config
 volumes:
@@ -133,25 +204,17 @@ volumes:
   caddy_config:
 ```
 
-Create the Caddy configuration. The allowlist excludes temporary files.
+Create the Caddy configuration.
 
 ```bash
 cat > Caddyfile <<'EOF'
 {$DOMAIN} {
-    root * /srv
-    @site path / /index.html /feed.json
-    handle @site {
-        header Cache-Control "no-store"
-        file_server
-    }
-    handle {
-        respond 404
-    }
+    reverse_proxy starboard-web:8080
 }
 EOF
 sudo docker compose config --quiet
 sudo docker compose pull db web
-sudo docker compose build bot
+sudo docker compose build bot starboard-web
 sudo docker compose run --rm --no-deps web caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 ```
 
@@ -200,9 +263,9 @@ Stop your **local bot** with Ctrl+C, or stop its service and prevent automatic r
 
 ```bash
 umask 077
-mkdir -p ~/sobboard-backups
-cd ~/sobboard-backups
-cutover=$(mktemp -d "$HOME/sobboard-backups/cutover.XXXXXXXX")
+mkdir -p ~/starboard-backups
+cd ~/starboard-backups
+cutover=$(mktemp -d "$HOME/starboard-backups/cutover.XXXXXXXX")
 cd "$cutover"
 cat > check.sql <<'SQL'
 SELECT 'messages', count(*) FROM messages
@@ -217,10 +280,10 @@ SELECT version, success FROM _sqlx_migrations ORDER BY version;
 SQL
 psql -X -At -v ON_ERROR_STOP=1 -f check.sql > source.txt
 cat source.txt
-pg_dump -Fc -f sobboard.dump
-pg_restore --list sobboard.dump > contents.txt
-sha256sum sobboard.dump > sobboard.sha256
-scp sobboard.dump sobboard.sha256 check.sql source.txt YOUR_USER@YOUR_VPS:~/sobboard/
+pg_dump -Fc -f starboard.dump
+pg_restore --list starboard.dump > contents.txt
+sha256sum starboard.dump > starboard.sha256
+scp starboard.dump starboard.sha256 check.sql source.txt YOUR_USER@YOUR_VPS:~/starboard/
 ```
 
 Replace `YOUR_USER@YOUR_VPS` with the SSH destination you used above. Check each command succeeded, especially the dump. This is a full database export including sequences and SQLx migration history. Keep the archive private and retain it off the VPS.
@@ -230,23 +293,23 @@ Replace `YOUR_USER@YOUR_VPS` with the SSH destination you used above. Check each
 **On the VPS** run the following. Never restore over an active or populated database.
 
 ```bash
-cd ~/sobboard
-chmod 600 sobboard.dump sobboard.sha256 source.txt check.sql
-sha256sum -c sobboard.sha256
+cd ~/starboard
+chmod 600 starboard.dump starboard.sha256 source.txt check.sql
+sha256sum -c starboard.sha256
 ```
 
 Continue only if the checksum reports OK. The restore uses a single transaction, so a failed restore rolls back. The new application role owns the restored objects. See [pg_restore options](https://www.postgresql.org/docs/18/app-pgrestore.html).
 
 ```bash
 sudo docker compose exec -T db pg_restore -U starboard -d starboard \
-  --no-owner --no-privileges --exit-on-error --single-transaction < sobboard.dump
+  --no-owner --no-privileges --exit-on-error --single-transaction < starboard.dump
 sudo docker compose exec -T db psql -X -U starboard -d starboard \
   -At -v ON_ERROR_STOP=1 < check.sql > restored.txt
 diff -u source.txt restored.txt
 cat restored.txt
 ```
 
-Expect no diff and all migrations marked `t`. If anything differs, leave both bots stopped and investigate. Confirm `WEB_STARBOARD_ID` matches the restored `sobboard` row. Fix .env now if necessary. Do not manually run `migrate.sql` or recreate the starboard.
+Expect no diff and all migrations marked `t`. If anything differs, leave both bots stopped and investigate. Confirm `WEB_STARBOARD_ID` matches the restored board you intend to publish. Fix .env now if necessary. Do not manually run `migrate.sql` or recreate the starboard.
 
 ## 7. Start the bot privately
 
@@ -265,38 +328,45 @@ ls -l www
 python3 -c 'import json; print(len(json.load(open("www/feed.json"))), "posts")'
 ```
 
-Verify `/ping`, then use a manager account for `/starboards view name:sobboard`. Add a matching reaction to a fresh message and meet the configured threshold using eligible users. Confirm the Discord repost and the corresponding feed update. The exporter checks every five seconds, browsers every ten. Initial backfill may take longer. Only the latest 100 reposts are considered.
+Verify `/ping`, then use a manager account to run `/starboards view` with the configured board name. Add a matching reaction to a fresh message and meet the configured threshold using eligible users. In default mode, confirm the Discord repost and the corresponding feed update. In web-only mode, check the feed update. The exporter checks every five seconds, browsers every ten. Initial backfill may take longer. The exporter checks the latest 100 entries.
 
 ## 8. Serve the site over HTTPS
 
-**Review the audience first.** This configuration makes the page and JSON public. Static files do not enforce Discord channel or role permissions. If you need restricted access, put the site behind authentication before exposing it. Serve only `www/`. Never serve the project, .env or database dump.
+If Caddy runs in this Compose project, start both services.
 
 ```bash
-sudo docker compose up -d web
-sudo docker compose logs --tail=50 web
-curl -fsSI https://sob.example.com/
-curl -fsSI https://sob.example.com/feed.json
+sudo docker compose up -d starboard-web web
+sudo docker compose logs --tail=50 starboard-web web
 ```
 
-Replace the example domain. Expect HTTP 200 and `Cache-Control: no-store`. Verify the page in a browser and test a score change or removal.
+For host-managed Caddy, publish the loopback port as shown in the [upgrade steps](#upgrade-an-existing-deployment), start `starboard-web`, and apply the [Caddy handoff](#caddy-handoff-for-the-sysadmin).
 
-**Existing web server option.** Skip starting the web service if ports 80 or 443 are in use. Mount `~/sobboard/www` read-only into the existing web server container or use a dedicated web root accessible to the host service. For a host service, change the bot bind mount to an absolute path such as `/srv/sobboard/www:/www`, create it for UID 65532 as in step 2, then recreate the bot. Keep the parent secrets directory private. Configure TLS, disable caching of the JSON, and serve only the two generated files.
+Verify the public hostname.
+
+```bash
+curl -fsS https://starboard.example.com/
+curl -sSI https://starboard.example.com/feed.json
+```
+
+Replace the example domain. The page should show Starboard with Purdue Hackers ID sign-in. The anonymous feed request should return HTTP 401 and `Cache-Control: private, no-store`. In a browser, sign in with a Purdue Hackers ID, confirm that the browser returns to Starboard and displays the feed, and check that `/feed.json` loads in the same browser session. Sign out and reload `/feed.json` to confirm access is denied again.
+
+**Sign-in troubleshooting.** If Purdue Hackers ID rejects the redirect URL, compare the registered URL with the public origin and `/callback`. For an error after returning from ID, check that the client ID and secret belong to the same registration and that the browser stayed on the registered HTTPS hostname. An anonymous public feed response of HTTP 200 with JSON means the export is still reachable directly. Have the sysadmin remove that route before relying on sign-in.
 
 ## 9. Operations and rollback
 
-- For a quick shutdown of the public site, run `sudo docker compose stop web`. Stopping the bot leaves the last files on disk.
+- For a quick shutdown of the site, run `sudo docker compose stop starboard-web`. Stopping the bot leaves the last files on disk.
 - For a failed migration before new writes, run `sudo docker compose stop web bot`, verify the VPS bot has stopped, then restart the old bot against the untouched local database. If the VPS has accepted new votes or changes, take a fresh VPS dump and reconcile or restore it into a separate local database before reverting. The original copy lacks those writes.
 - If PostgreSQL fails authentication, check the role and original generated passwords. If the exporter cannot write, check the mount and directory ownership. If Discord rejects privileged intents, verify Server Members and Message Content in the original app's Developer Portal.
 - Schedule backups and store encrypted copies off-host. A Docker volume alone is not a backup. Never run `docker compose down -v` on the production stack.
 
-Take a backup before upgrades. Run from `~/sobboard` on the VPS.
+Take a backup before upgrades. Run from `~/starboard` on the VPS.
 
 ```bash
 (
   set -eu
   umask 077
   mkdir -p backups
-  file="backups/sobboard-$(date -u +%Y%m%dT%H%M%SZ).dump"
+  file="backups/starboard-$(date -u +%Y%m%dT%H%M%SZ).dump"
   sudo docker compose exec -T db pg_dump -U starboard -Fc starboard > "$file.partial"
   sudo docker compose exec -T db pg_restore --list < "$file.partial" > /dev/null
   mv "$file.partial" "$file"
@@ -307,7 +377,7 @@ For subsequent updates, after checking the backup succeeded, run the commands be
 
 ```bash
 git -C app pull --ff-only
-sudo docker compose build bot
-sudo docker compose up -d bot
-sudo docker compose logs --tail=80 bot
+sudo docker compose build bot starboard-web
+sudo docker compose up -d bot starboard-web
+sudo docker compose logs --tail=80 bot starboard-web
 ```
