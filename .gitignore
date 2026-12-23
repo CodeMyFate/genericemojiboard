@@ -7,3 +7,6 @@ target/
 
 # Generated static site
 /www/
+
+# Skills
+docs/SKILL.md

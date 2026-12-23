@@ -1,0 +1,74 @@
+---
+import Badge from "../components/ph/Badge.astro";
+import Button from "../components/ph/Button.astro";
+import Callout from "../components/ph/Callout.astro";
+import Card from "../components/ph/Card.astro";
+import Link from "../components/ph/Link.astro";
+import PageHeader from "../components/ph/PageHeader.astro";
+import SegmentedToggle from "../components/ph/SegmentedToggle.astro";
+import SobboardArt from "../components/SobboardArt.astro";
+import "../site.css";
+
+const sortOptions = [
+  { value: "latest", label: "Latest" },
+  { value: "top", label: "Top" },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light" />
+    <title>Sobboard</title>
+  </head>
+  <body>
+    <PageHeader title="Sobboard" class="hero">
+      <p>Messages that made the server cry.</p>
+      <SobboardArt />
+    </PageHeader>
+    <main class="wrap">
+      <div class="feed-toolbar">
+        <SegmentedToggle name="sort" label="Sort posts" options={sortOptions} value="latest" />
+        <span id="count" class="ph-subheadline"></span>
+      </div>
+      <div role="status">
+        <Callout class="feed-notice">
+          <span id="status">Loading posts…</span>
+        </Callout>
+      </div>
+      <section id="feed" aria-label="Posts"></section>
+    </main>
+    <footer class="site-footer">
+      <div class="wrap">
+        Pixel icons by <Link href="https://github.com/hackernoon/pixel-icon-library">HackerNoon</Link>
+        · <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link>
+      </div>
+    </footer>
+
+    <template id="post-template">
+      <article>
+        <Card>
+          <div class="byline">
+            <span class="avatar" aria-hidden="true"></span>
+            <strong></strong>
+            <time></time>
+          </div>
+          <p class="post-text"></p>
+          <div class="post-meta">
+            <Badge color="yellow" class="score" />
+            <Button href="#feed" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm" iconEnd="external-link">
+              Open in Discord
+            </Button>
+          </div>
+        </Card>
+      </article>
+    </template>
+
+    <script>
+      import "../feed";
+    </script>
+  </body>
+</html>

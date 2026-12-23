@@ -1,0 +1,11 @@
+import { readFile, writeFile } from "node:fs/promises";
+
+const page = await readFile(new URL("../dist/index.html", import.meta.url), "utf8");
+
+// The Rust exporter serves the HTML and feed.json only.
+if (/<script\b[^>]*\bsrc=|<link\b[^>]*\brel=["']?(?:stylesheet|modulepreload)\b/.test(page)) {
+  throw new Error("The Sobboard page must include all scripts and styles inline.");
+}
+
+const generated = page.replace(/^<!doctype html>/i, "$&\n<!-- Generated from web/src by npm run build. -->\n");
+await writeFile(new URL("../index.html", import.meta.url), generated);
