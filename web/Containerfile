@@ -1,9 +1,11 @@
 FROM node:24-bookworm-slim
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN umask 022 && npm ci --omit=dev
 COPY server.mjs ./
+RUN chmod 0755 /app && chmod 0644 package.json package-lock.json server.mjs
 ENV STARBOARD_WWW=/srv
 USER node
+RUN ["node", "--input-type=module", "-e", "await import('./server.mjs')"]
 EXPOSE 8080
 CMD ["node", "server.mjs"]
