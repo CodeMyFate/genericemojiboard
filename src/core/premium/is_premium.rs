@@ -5,6 +5,10 @@ pub async fn is_guild_premium(
     guild_id: i64,
     allow_cache: bool,
 ) -> StarboardResult<bool> {
+    if bot.config.has_operator_premium(guild_id) {
+        return Ok(true);
+    }
+
     if allow_cache {
         let cached = bot.cache.guild_premium.with(&guild_id, |_, is_premium| {
             is_premium.as_ref().map(|v| *v.value())

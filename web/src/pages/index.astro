@@ -25,10 +25,14 @@ const sortOptions = [
   </head>
   <body>
     <PageHeader title="Starboard" class="hero">
-      <p>Messages that made the server cry.</p>
+      <p>Messages highlighted by reactions in Discord.</p>
       <StarboardArt />
     </PageHeader>
     <main class="wrap">
+      <label id="board-picker" hidden>
+        Board
+        <select id="board"></select>
+      </label>
       <div class="feed-toolbar">
         <SegmentedToggle name="sort" label="Sort posts" options={sortOptions} value="latest" />
         <span id="count" class="ph-subheadline"></span>

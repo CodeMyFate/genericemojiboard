@@ -59,6 +59,24 @@ main {
   margin-bottom: 1.25rem;
 }
 
+#board-picker {
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+
+#board-picker:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#board {
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  background: var(--background);
+}
+
 .feed-toolbar [data-ph-toggle] {
   border: 1px solid var(--border);
 }
@@ -147,8 +165,17 @@ time {
 }
 
 .score {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   padding: 0.375rem 0.5rem;
   font-size: 0.875rem;
+}
+
+.score img {
+  width: 1.1em;
+  height: 1.1em;
+  object-fit: contain;
 }
 
 .site-footer {

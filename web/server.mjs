@@ -14,6 +14,7 @@ const files = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/feed.json", ["feed.json", "application/json"]],
+  ["/boards.json", ["boards.json", "application/json"]],
 ]);
 
 function cookie(name, value, age) {
@@ -174,7 +175,7 @@ export function createHandler(env = process.env) {
       }
       const session = await unseal(request, sessionCookie);
       if (!session?.sub) {
-        if (path === "/feed.json") response.writeHead(401).end();
+        if (file[1] === "application/json") response.writeHead(401).end();
         else loginPage(response, 200, "Sign in with your Purdue Hackers ID to view Starboard.");
         return;
       }
@@ -185,6 +186,10 @@ export function createHandler(env = process.env) {
       response.writeHead(200, { "Content-Type": contentType, "Content-Length": contents.length });
       response.end(request.method === "HEAD" ? undefined : contents);
     } catch (error) {
+      if (path === "/boards.json" && error.code === "ENOENT") {
+        response.writeHead(404).end();
+        return;
+      }
       // Avoid logging callback URLs, token responses or credentials.
       console.error("Starboard request failed:", error.code ?? error.name);
       loginPage(response, 503, "Starboard is temporarily unavailable. Please try again.", "Try signing in");

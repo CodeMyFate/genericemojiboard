@@ -173,7 +173,9 @@ services:
       DISCORD_TOKEN: ${DISCORD_TOKEN:?missing DISCORD_TOKEN}
       BOT_ID: ${BOT_ID:?missing BOT_ID}
       STARBOARD_MANAGER_ROLE_IDS: ${STARBOARD_MANAGER_ROLE_IDS:?missing manager roles}
-      WEB_STARBOARD_ID: ${WEB_STARBOARD_ID:?missing board ID}
+      PREMIUM_GUILD_IDS: ${PREMIUM_GUILD_IDS:-}
+      WEB_STARBOARD_ID: ${WEB_STARBOARD_ID:-}
+      WEB_STARBOARD_IDS: ${WEB_STARBOARD_IDS:-}
       WEB_ONLY: ${WEB_ONLY:-false}
       SHARDS: "1"
       DEVELOPMENT: "false"

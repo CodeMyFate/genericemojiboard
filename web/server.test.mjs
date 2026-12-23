@@ -13,6 +13,11 @@ async function verifySignIn(t, clientSecret) {
   t.after(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "index.html"), "<p>Private board</p>");
   await writeFile(join(root, "feed.json"), '["private post"]');
+  const boards = [
+    { id: 1, name: "Stars", emojis: ["⭐"], posts: ["starred post"] },
+    { id: 2, name: "Upvotes", emojis: ["123456789012345678"], posts: ["upvoted post"] },
+  ];
+  await writeFile(join(root, "boards.json"), JSON.stringify(boards));
   const origin = "https://starboard.example";
   const issuer = "https://id.purduehackers.com/api/auth";
   const clientId = "starboard";
@@ -89,6 +94,9 @@ async function verifySignIn(t, clientSecret) {
   assert.equal(feed.status, 401);
   assert.equal(await feed.text(), "");
   assert.match(feed.headers.get("cache-control"), /no-store/);
+  const boardFeed = await request("/boards.json");
+  assert.equal(boardFeed.status, 401);
+  assert.equal(await boardFeed.text(), "");
   assert.equal((await request("/.feed.tmp")).status, 404);
   assert.equal((await request("/callback?code=code&state=unsolicited")).status, 400);
 
@@ -127,6 +135,7 @@ async function verifySignIn(t, clientSecret) {
   assert.equal(await page.text(), "<p>Private board</p>");
   assert.equal(page.headers.get("referrer-policy"), "same-origin");
   assert.deepEqual(await (await request("/feed.json", { headers })).json(), ["private post"]);
+  assert.deepEqual(await (await request("/boards.json", { headers })).json(), boards);
   assert.equal((await request("/feed.json", { headers: { cookie: headers.cookie + "invalid" } })).status, 401);
   assert.equal((await request("/logout", { method: "POST", headers })).status, 403);
   const logout = await request("/logout", { method: "POST", headers: { ...headers, origin } });

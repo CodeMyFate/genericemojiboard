@@ -73,14 +73,20 @@ impl Info {
         }
 
         if let Some(guild_id) = ctx.interaction.guild_id {
-            let guild = DbGuild::get(&ctx.bot.pool, guild_id.get_i64()).await?;
-
-            let value = match guild.and_then(|g| g.premium_end) {
-                None => Cow::Borrowed("This server does not have premium."),
-                Some(end) => Cow::Owned(format!(
-                    "This server has premium until <t:{}:F>.",
-                    end.timestamp()
-                )),
+            let guild_id = guild_id.get_i64();
+            let value = if ctx.bot.config.has_operator_premium(guild_id) {
+                Cow::Borrowed("This server has premium from the bot operator.")
+            } else {
+                match DbGuild::get(&ctx.bot.pool, guild_id)
+                    .await?
+                    .and_then(|g| g.premium_end)
+                {
+                    None => Cow::Borrowed("This server does not have premium."),
+                    Some(end) => Cow::Owned(format!(
+                        "This server has premium until <t:{}:F>.",
+                        end.timestamp()
+                    )),
+                }
             };
             emb = emb.field(EmbedFieldBuilder::new("Server Premium", value));
         };

@@ -45,6 +45,12 @@ podman run -d --env-file .env --network=host circuitsacul/starboard:latest
 You'll likely want to use compose though. You can see how to use the example compose.yml
 in the ## Development section below.
 
+### Grant premium to specific Discord servers
+
+Set `PREMIUM_GUILD_IDS` in the bot environment to a comma-separated list of Discord server IDs. Use **Copy Server ID** from the server menu with Discord's Developer Mode enabled. For production Compose files with an explicit environment mapping, add `PREMIUM_GUILD_IDS: ${PREMIUM_GUILD_IDS:-}` under the bot service and set the IDs in the deployment `.env`.
+
+Rebuild the bot when upgrading to a release with this setting. Recreate the bot after changing the list. Run `/premium info` in the server to verify the grant and `/premium-locks refresh` to apply it to existing locked boards or channels. After removing a server from the list, run the same refresh command to apply its regular limits. Operator-granted premium lasts while the server is on the list and uses no credits.
+
 ## Migration from Starboard-3
 If you're already hosting starboard-3 and want to switch to starboard-4, you have to alter the
 database structure.

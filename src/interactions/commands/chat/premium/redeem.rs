@@ -30,6 +30,14 @@ impl Redeem {
             return Ok(());
         };
         let guild_id_i64 = guild_id.get_i64();
+        if ctx.bot.config.has_operator_premium(guild_id_i64) {
+            ctx.respond_str(
+                "This server already has premium from the bot operator.",
+                true,
+            )
+            .await?;
+            return Ok(());
+        }
         let user_id = ctx.interaction.author_id().unwrap().get_i64();
 
         let guild = DbGuild::create(&ctx.bot.pool, guild_id_i64).await?;
@@ -84,6 +92,9 @@ impl Redeem {
                 "Please try again."
             ),
             RedeemPremiumResult::TooFewCredits => "You don't have enough credits.",
+            RedeemPremiumResult::Allowlisted => {
+                "This server already has premium from the bot operator."
+            }
         };
         btn_ctx.edit_str(resp, true).await?;
 

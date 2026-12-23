@@ -14,7 +14,7 @@ Publishing makes repost text, author names, avatars, scores, Discord links and i
    SELECT id, guild_id, name, channel_id, private FROM starboards;
    ```
 
-2. Set `WEB_STARBOARD_ID=1` in the bot environment if the chosen board has database ID 1. This is the numeric board ID, separate from the Discord channel ID. Leave the variable unset to disable export.
+2. Set `WEB_STARBOARD_ID=1` in the bot environment if the chosen board has database ID 1. This is the numeric board ID, separate from the Discord channel ID. Use `WEB_STARBOARD_IDS` to publish multiple boards. Leave both variables unset to disable export.
 3. Build and start one instance of the bot from the repository root. The bot embeds the generated HTML at compile time.
 
    ```sh
@@ -30,11 +30,26 @@ Publishing makes repost text, author names, avatars, scores, Discord links and i
 
    Open [localhost:8080](http://127.0.0.1:8080). Add a qualifying reaction, then check that the new card appears without reloading.
 
+## Separate emoji boards
+
+Create one Discord starboard per view and give it a name you want to see in the website's board picker, such as Stars, Fire, or Upvotes. Use `/starboards edit requirements` to set each board's `upvote-emojis`. Use ⭐ and 🔥 for the first two. For the custom Discord upvote emoji, pass its numeric Discord emoji ID. Set the vote threshold for each board as desired.
+
+Use the database query above to find the board IDs and set `WEB_STARBOARD_IDS` in the bot environment. For example, `WEB_STARBOARD_IDS=1,2,3,4` would show four boards in that order if those are their IDs. A nonempty list takes precedence over `WEB_STARBOARD_ID`. The original `/feed.json` represents the first configured board. The website loads the board views from `/boards.json`. Both endpoints require Purdue Hackers ID sign-in.
+
+If you deploy with Compose, use these entries under the bot service's `environment`. Older deployment files may require the singular variable with `${WEB_STARBOARD_ID:?missing board ID}`. Replace that line with the optional form below, or keep a valid `WEB_STARBOARD_ID` in the deployment `.env` alongside the list.
+
+```yaml
+WEB_STARBOARD_ID: "${WEB_STARBOARD_ID:-}"
+WEB_STARBOARD_IDS: "${WEB_STARBOARD_IDS:-}"
+```
+
+Rebuild and recreate the bot and the web service when upgrading to the version with board selection. For subsequent changes to board IDs, recreate the bot with the updated environment.
+
 ## Web-only mode
 
-Set `WEB_ONLY=true` alongside `WEB_STARBOARD_ID` in the bot environment. For Compose, add `WEB_ONLY: "true"` under the bot service's `environment`. The default is false. Back up PostgreSQL before the first restart. SQLx applies the nullable repost ID migration automatically.
+Set `WEB_ONLY=true` alongside `WEB_STARBOARD_ID` or `WEB_STARBOARD_IDS` in the bot environment. For Compose, add `WEB_ONLY: "true"` under the bot service's `environment`. The default is false. Back up PostgreSQL before the first restart if the nullable repost ID migration is pending. SQLx applies the migration automatically.
 
-This suppresses automatic Discord reposts, edits and deletions for the selected board only. Existing Discord posts remain. The site reads original messages, links to them and sorts by their creation time. Unavailable originals disappear from the feed. Ensure the bot can read the source channels and that their messages are suitable for the site's audience. If you turn web-only mode off, new qualifying posts resume Discord delivery. Entries without a repost ID remain web-only until they leave the board.
+This suppresses automatic Discord reposts, edits and deletions for the selected boards. Existing Discord posts remain. The site reads original messages, links to them and sorts by their creation time. Unavailable originals disappear from the feed. Ensure the bot can read the source channels and that their messages are suitable for the site's audience. If you turn web-only mode off, new qualifying posts resume Discord delivery. Entries without a repost ID remain web-only until they leave the board.
 
 ## Hosting with Purdue Hackers ID
 

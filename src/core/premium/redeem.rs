@@ -13,6 +13,7 @@ pub enum RedeemPremiumResult {
     Ok,
     StateMismatch,
     TooFewCredits,
+    Allowlisted,
 }
 
 pub async fn redeem_premium(
@@ -22,6 +23,9 @@ pub async fn redeem_premium(
     months: u64,
     assert_guild_status: Option<Option<DateTime<Utc>>>,
 ) -> StarboardResult<RedeemPremiumResult> {
+    if bot.config.has_operator_premium(guild_id) {
+        return Ok(RedeemPremiumResult::Allowlisted);
+    }
     DbGuild::create(&bot.pool, guild_id).await?;
 
     let credits = months * constants::CREDITS_PER_MONTH;

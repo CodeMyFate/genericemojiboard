@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::{io, sync::Arc, time::Duration};
 
 use serde::Serialize;
 use tokio::fs;
@@ -24,6 +24,14 @@ struct Post {
     image: Option<String>,
 }
 
+#[derive(Serialize)]
+struct BoardFeed {
+    id: i32,
+    name: String,
+    emojis: Vec<String>,
+    posts: Vec<Post>,
+}
+
 fn discord_image(url: &str) -> bool {
     url.starts_with("https://cdn.discordapp.com/")
         || url.starts_with("https://media.discordapp.net/")
@@ -46,19 +54,19 @@ fn embed_image(embed: &Embed) -> Option<String> {
         .cloned()
 }
 
-async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Vec<Post>> {
+async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Option<BoardFeed>> {
     let mut posts = Vec::new();
     let Some(board) = Starboard::get(&bot.pool, id).await? else {
-        return Ok(posts);
+        return Ok(None);
     };
     if !board.settings.enabled || board.settings.private || board.premium_locked {
-        return Ok(posts);
+        return Ok(None);
     }
     let guild = board.guild_id.into_id();
     let channel = board.channel_id.into_id();
     let web_only = bot.config.is_web_only(id);
     if !web_only && bot.cache.fog_channel_nsfw(bot, guild, channel).await? != Some(false) {
-        return Ok(posts);
+        return Ok(None);
     }
     let forum = bot.cache.is_channel_forum(guild, channel);
     let rows = sqlx::query_as::<_, (i64, i64, Option<i64>, i16)>(
@@ -140,33 +148,64 @@ async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Vec<Post>> {
             image: embed_image(embed),
         });
     }
-    Ok(posts)
+    Ok(Some(BoardFeed {
+        id,
+        name: board.name,
+        emojis: board.settings.upvote_emojis,
+        posts,
+    }))
 }
 
-async fn publish(
-    bot: &StarboardBot,
-    id: i32,
+async fn write_export(filename: &str, data: &[u8]) -> io::Result<()> {
+    fs::create_dir_all("www").await?;
+    let temp = format!("www/.{filename}.tmp");
+    fs::write(&temp, data).await?;
+    fs::rename(&temp, format!("www/{filename}")).await
+}
+
+async fn publish_json(
+    filename: &str,
+    value: &impl Serialize,
     previous: &mut Vec<u8>,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let data = serde_json::to_vec(&snapshot(bot, id).await?)?;
+) -> io::Result<()> {
+    let data = serde_json::to_vec(value)?;
     if data != *previous {
-        fs::create_dir_all("www").await?;
-        if previous.is_empty() {
-            fs::write("www/.index.tmp", include_bytes!("../../web/index.html")).await?;
-            fs::rename("www/.index.tmp", "www/index.html").await?;
-        }
-        fs::write("www/.feed.tmp", &data).await?;
-        fs::rename("www/.feed.tmp", "www/feed.json").await?;
+        write_export(filename, &data).await?;
         *previous = data;
     }
     Ok(())
 }
 
-pub async fn run(bot: Arc<StarboardBot>, id: i32) {
-    let mut previous = Vec::new();
+pub async fn run(bot: Arc<StarboardBot>) {
+    let mut previous_boards = Vec::new();
+    let mut previous_feed = Vec::new();
+    let mut needs_index = true;
     loop {
-        if let Err(err) = publish(&bot, id, &mut previous).await {
-            eprintln!("Could not update www for starboard {id}: {err}");
+        let mut boards = Vec::new();
+        for &id in &bot.config.web_starboard_ids {
+            match snapshot(&bot, id).await {
+                Ok(Some(board)) => boards.push(board),
+                Ok(None) => {}
+                Err(err) => eprintln!("Could not read starboard {id} for web export: {err}"),
+            }
+        }
+        let result = async {
+            let first_id = bot.config.web_starboard_ids.first();
+            let posts = boards
+                .first()
+                .filter(|board| Some(&board.id) == first_id)
+                .map_or(&[][..], |board| board.posts.as_slice());
+            publish_json("feed.json", &posts, &mut previous_feed).await?;
+            publish_json("boards.json", &boards, &mut previous_boards).await?;
+            if needs_index {
+                write_export("index.html", include_bytes!("../../web/index.html")).await?;
+                needs_index = false;
+            }
+            Ok::<_, io::Error>(())
+        }
+        .await;
+        if let Err(err) = result {
+            eprintln!("Could not update the starboard web export: {err}");
         }
         tokio::time::sleep(Duration::from_secs(5)).await;
     }

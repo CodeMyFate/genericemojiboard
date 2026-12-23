@@ -3,7 +3,11 @@ const statusLine = document.querySelector("#status");
 const notice = statusLine.closest("aside");
 const count = document.querySelector("#count");
 const template = document.querySelector("#post-template");
-let posts = [];
+const picker = document.querySelector("#board-picker");
+const select = document.querySelector("#board");
+const customEmoji = /^\d{10,20}$/;
+let boards = [];
+let selectedId = "";
 let previous;
 let topFirst = false;
 
@@ -24,7 +28,7 @@ function picture(url, className, alt) {
   return img;
 }
 
-function card(post) {
+function card(post, emojis) {
   const element = template.content.firstElementChild.cloneNode(true);
   element.querySelector("strong").textContent = post.author;
   const avatar = element.querySelector(".avatar");
@@ -51,18 +55,51 @@ function card(post) {
     body.after(picture(post.image, "media", "Image shared by " + post.author));
   }
 
-  element.querySelector(".score").textContent = "😭 " + post.points;
+  const score = element.querySelector(".score");
+  for (const emoji of emojis) {
+    if (customEmoji.test(emoji)) {
+      score.append(picture(`https://cdn.discordapp.com/emojis/${emoji}.png`, "", ""));
+    } else {
+      score.append(emoji);
+    }
+  }
+  score.append(String(post.points));
   element.querySelector("a").href = post.url;
   return element;
 }
 
 function render() {
+  const board = boards.find(item => String(item.id) === selectedId);
+  const posts = board?.posts ?? [];
   const sorted = topFirst ? [...posts].sort((a, b) => b.points - a.points) : posts;
   sizes.disconnect();
-  feed.replaceChildren(...sorted.map(card));
+  feed.replaceChildren(...sorted.map(post => card(post, board.emojis)));
   for (const item of feed.children) sizes.observe(item);
   count.textContent = posts.length + (posts.length === 1 ? " post" : " posts");
+  showBoardStatus();
 }
+
+function updateBoards(next) {
+  if (!next.some(board => String(board.id) === selectedId)) {
+    selectedId = next.length ? String(next[0].id) : "";
+  }
+  const currentOptions = [...select.options].map(option => [option.value, option.text]);
+  const options = next.map(board => [
+    String(board.id), [...board.emojis.filter(emoji => !customEmoji.test(emoji)), board.name].join(" "),
+  ]);
+  if (JSON.stringify(options) !== JSON.stringify(currentOptions)) {
+    select.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
+  }
+  select.value = selectedId;
+  picker.hidden = next.length < 2;
+  boards = next;
+  render();
+}
+
+select.addEventListener("change", () => {
+  selectedId = select.value;
+  render();
+});
 
 document.querySelector('[data-ph-toggle="sort"]').addEventListener("ph:change", event => {
   topFirst = event.detail.value === "top";
@@ -74,9 +111,17 @@ function showStatus(message) {
   notice.hidden = !message;
 }
 
+function showBoardStatus() {
+  const board = boards.find(item => String(item.id) === selectedId);
+  if (board?.posts.length) showStatus("");
+  else showStatus(board ? "No posts on this board yet." : "No boards are available.");
+}
+
 async function update() {
   try {
-    const response = await fetch("./feed.json", { cache: "no-store" });
+    let response = await fetch("./boards.json", { cache: "no-store" });
+    const legacy = response.status === 404;
+    if (legacy) response = await fetch("./feed.json", { cache: "no-store" });
     if (response.status === 401) {
       feed.replaceChildren();
       count.textContent = "";
@@ -87,11 +132,12 @@ async function update() {
 
     const data = await response.text();
     if (data !== previous) {
-      posts = JSON.parse(data);
-      render();
+      const parsed = JSON.parse(data);
+      updateBoards(legacy ? [{ id: "legacy", name: "Starboard", emojis: ["😭"], posts: parsed }] : parsed);
       previous = data;
+    } else {
+      showBoardStatus();
     }
-    showStatus(posts.length ? "" : "No posts yet. React with 😭 in Discord to get started.");
   } catch {
     showStatus("Couldn’t refresh posts. Retrying shortly…");
   }

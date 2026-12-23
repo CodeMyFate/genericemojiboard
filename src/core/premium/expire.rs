@@ -41,6 +41,9 @@ async fn check_expired_premium(bot: Arc<StarboardBot>) -> StarboardResult<()> {
 }
 
 async fn process_expired_guild(bot: Arc<StarboardBot>, guild_id_i64: i64) -> StarboardResult<()> {
+    if bot.config.has_operator_premium(guild_id_i64) {
+        return refresh_premium_locks(&bot, guild_id_i64, true).await;
+    }
     let mut stream = sqlx::query!(
         "SELECT user_id FROM members WHERE autoredeem_enabled=true AND guild_id=$1",
         guild_id_i64
@@ -62,6 +65,7 @@ async fn process_expired_guild(bot: Arc<StarboardBot>, guild_id_i64: i64) -> Sta
         match ret {
             RedeemPremiumResult::Ok => break, // successfully added premium
             RedeemPremiumResult::StateMismatch => break, // the server has premium now
+            RedeemPremiumResult::Allowlisted => break,
             RedeemPremiumResult::TooFewCredits => (), // try another member
         }
     }

@@ -78,7 +78,7 @@ pub const MAX_COOLDOWN_PERIOD: i16 = 3600;
 
 pub const MAX_VOTE_EMOJIS: usize = 3;
 pub const MAX_PREM_VOTE_EMOJIS: usize = 20;
-pub const MAX_STARBOARDS: i64 = 3;
+pub const MAX_STARBOARDS: i64 = 4;
 pub const MAX_PREM_STARBOARDS: i64 = 20;
 
 // Override Validation
