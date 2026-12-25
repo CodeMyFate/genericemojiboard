@@ -1,0 +1,33 @@
+---
+import Icon from "./Icon.astro";
+
+type Props = {
+  class?: string;
+};
+
+const { class: className } = Astro.props;
+---
+
+<button
+  type="button"
+  data-ph-theme-toggle
+  aria-label="Toggle dark mode"
+  title="Middle-click to follow your system"
+  class:list={["inline-flex cursor-pointer items-center justify-center p-1.5 transition-transform duration-100 active:scale-[0.97]", className]}
+>
+  <Icon name="sun" class="size-4.5 dark:hidden" />
+  <Icon name="moon" class="hidden size-4 -rotate-6 dark:block" />
+</button>
+
+<script>
+  import { applyTheme, getTheme, setTheme } from "./theme";
+
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-ph-theme-toggle]")) {
+    b.addEventListener("click", () => setTheme(document.documentElement.classList.contains("dark") ? "light" : "dark"));
+    b.addEventListener("auxclick", (e) => {
+      if (e.button === 1) setTheme(null);
+    });
+  }
+
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(getTheme()));
+</script>

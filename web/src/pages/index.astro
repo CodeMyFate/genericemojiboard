@@ -6,6 +6,8 @@ import Card from "../components/ph/Card.astro";
 import Link from "../components/ph/Link.astro";
 import PageHeader from "../components/ph/PageHeader.astro";
 import SegmentedToggle from "../components/ph/SegmentedToggle.astro";
+import ThemeScript from "../components/ph/ThemeScript.astro";
+import ThemeToggle from "../components/ph/ThemeToggle.astro";
 import StarboardArt from "../components/StarboardArt.astro";
 import "../site.css";
 
@@ -20,7 +22,7 @@ const sortOptions = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
+    <ThemeScript />
     <title>Starboard</title>
   </head>
   <body>
@@ -36,6 +38,7 @@ const sortOptions = [
       <div class="feed-toolbar">
         <SegmentedToggle name="sort" label="Sort posts" options={sortOptions} value="latest" />
         <span id="count" class="ph-subheadline"></span>
+        <ThemeToggle class="size-11 border border-border hover:bg-foreground/[0.08]" />
       </div>
       <div role="status">
         <Callout class="feed-notice">
