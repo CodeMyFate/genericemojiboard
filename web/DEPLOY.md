@@ -401,7 +401,7 @@ For subsequent updates, after checking the backup succeeded, run the commands be
 
 ```bash
 git -C app pull --ff-only
-sudo docker compose build bot starboard-web
-sudo docker compose up -d bot starboard-web
-sudo docker compose logs --tail=80 bot starboard-web
+podman compose build bot starboard-web
+podman compose up -d bot starboard-web
+podman compose logs --tail=80 bot starboard-web
 ```
