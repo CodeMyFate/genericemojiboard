@@ -50,7 +50,17 @@ function card(post, emojis) {
   });
 
   const body = element.querySelector(".post-text");
-  body.textContent = post.text;
+  let start = 0;
+  for (const match of post.text.matchAll(/<@!?(\d+)>/g)) {
+    const username = post.mentions?.[match[1]];
+    if (!username) continue;
+    const mention = document.createElement("span");
+    mention.className = "mention";
+    mention.textContent = "@" + username;
+    body.append(post.text.slice(start, match.index), mention);
+    start = match.index + match[0].length;
+  }
+  if (start < post.text.length) body.append(post.text.slice(start));
   if (post.image) {
     body.after(picture(post.image, "media", "Image shared by " + post.author));
   }

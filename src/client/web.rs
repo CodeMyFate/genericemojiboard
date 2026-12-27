@@ -1,8 +1,17 @@
-use std::{io, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 
+use regex::Regex;
 use serde::Serialize;
 use tokio::fs;
-use twilight_model::channel::message::embed::Embed;
+use twilight_model::{
+    channel::message::embed::Embed,
+    id::{Id, marker::UserMarker},
+};
 use twilight_util::snowflake::Snowflake;
 
 use super::bot::StarboardBot;
@@ -21,6 +30,8 @@ struct Post {
     author: String,
     avatar: Option<String>,
     text: String,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    mentions: BTreeMap<Id<UserMarker>, String>,
     image: Option<String>,
 }
 
@@ -30,6 +41,25 @@ struct BoardFeed {
     name: String,
     emojis: Vec<String>,
     posts: Vec<Post>,
+}
+
+fn mentioned_users(text: &str) -> BTreeSet<Id<UserMarker>> {
+    static USER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"<@!?([1-9][0-9]{0,19})>").unwrap());
+    USER.captures_iter(text)
+        .filter_map(|m| m[1].parse().ok())
+        .collect()
+}
+
+async fn usernames(bot: &StarboardBot, text: &str) -> BTreeMap<Id<UserMarker>, String> {
+    let mut names = BTreeMap::new();
+    for id in mentioned_users(text) {
+        // Keep the original token when Discord can't resolve a user.
+        if let Ok(Some(user)) = bot.cache.fog_user(bot, id).await {
+            names.insert(id, user.name.clone());
+        }
+    }
+    names
 }
 
 fn discord_image(url: &str) -> bool {
@@ -128,6 +158,7 @@ async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Option<BoardFe
                     .avatar
                     .map(|a| a.global_avatar(message.author_id)),
                 text: message.content.clone(),
+                mentions: usernames(bot, &message.content).await,
                 image,
             });
             continue;
@@ -138,13 +169,15 @@ async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Option<BoardFe
         let Some(author) = &embed.author else {
             continue;
         };
+        let text = embed.description.clone().unwrap_or_default();
         posts.push(Post {
             url: fmt_message_link(guild, destination, message_id),
             time: message_id.timestamp(),
             points,
             author: author.name.clone(),
             avatar: author.icon_url.clone().filter(|url| discord_image(url)),
-            text: embed.description.clone().unwrap_or_default(),
+            mentions: usernames(bot, &text).await,
+            text,
             image: embed_image(embed),
         });
     }
@@ -229,4 +262,15 @@ fn selects_original_without_exporting_reply_or_external_images() -> serde_json::
         "https://cdn.discordapp.com.example.org/a.png"
     ));
     Ok(())
+}
+
+#[test]
+fn parses_only_distinct_user_mentions() {
+    let ids = mentioned_users(
+        "<@123><@!123> <@!123456789012345678> <@&42> <#42> <@0> <@18446744073709551616>",
+    );
+    assert_eq!(
+        ids,
+        BTreeSet::from([Id::new(123), Id::new(123456789012345678)])
+    );
 }

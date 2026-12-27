@@ -163,6 +163,19 @@ time {
   display: none;
 }
 
+.mention {
+  color: #164da8;
+  background: #e1edff;
+  border-radius: 4px;
+  padding-inline: 3px;
+  font-weight: 600;
+}
+
+.dark .mention {
+  color: #91caff;
+  background: #203657;
+}
+
 .media {
   display: block;
   width: 100%;
