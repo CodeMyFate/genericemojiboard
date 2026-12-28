@@ -84,7 +84,12 @@ function render() {
 }
 
 function updateBoards(next) {
-  if (!next.some(board => String(board.id) === selectedId)) {
+  if (next[0]?.path) {
+    const active = next.find(board => board.posts);
+    selectedId = active ? String(active.id) : "";
+    if (active && location.pathname !== active.path) history.replaceState(null, "", active.path);
+  } else if (!next.some(board => String(board.id) === selectedId)) {
+    // Static previews and older servers return posts for every board.
     selectedId = next.length ? String(next[0].id) : "";
   }
   const currentOptions = [...select.options].map(option => [option.value, option.text]);
@@ -93,12 +98,18 @@ function updateBoards(next) {
     select.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
   }
   select.value = selectedId;
-  picker.hidden = next.length < 2;
+  picker.hidden = !next.length || (next.length === 1 && !!selectedId);
   boards = next;
   render();
 }
 
 select.addEventListener("change", () => {
+  const board = boards.find(item => String(item.id) === select.value);
+  if (board?.path) {
+    select.value = selectedId;
+    location.assign(board.path);
+    return;
+  }
   selectedId = select.value;
   render();
 });
@@ -116,18 +127,20 @@ function showStatus(message) {
 function showBoardStatus() {
   const board = boards.find(item => String(item.id) === selectedId);
   if (board?.posts.length) showStatus("");
-  else showStatus(board ? "No posts on this board yet." : "No boards are available.");
+  else if (board) showStatus("No posts on this board yet.");
+  else showStatus(boards.length ? "Board unavailable. Choose another board above." : "No boards are available.");
 }
 
 async function update() {
   try {
-    let response = await fetch("./boards.json", { cache: "no-store" });
+    const query = new URLSearchParams({ board: location.pathname });
+    let response = await fetch(`/boards.json?${query}`, { cache: "no-store" });
     const legacy = response.status === 404;
     if (legacy) response = await fetch("./feed.json", { cache: "no-store" });
     if (response.status === 401) {
       feed.replaceChildren();
       count.textContent = "";
-      window.location.replace("/");
+      window.location.reload();
       return;
     }
     if (!response.ok) throw new Error("Feed request failed");

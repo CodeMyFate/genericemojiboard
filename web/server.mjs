@@ -17,6 +17,22 @@ const files = new Map([
   ["/boards.json", ["boards.json", "application/json"]],
 ]);
 
+function isBoardPath(path) {
+  return /^\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path) && !["/login", "/logout", "/callback"].includes(path);
+}
+
+function boardView(boards, requested) {
+  const paths = boards.map(({ name }) => "/" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
+  return boards.map(({ id, name, emojis, posts }, index) => {
+    let path = paths[index];
+    if (!isBoardPath(path) || /^\/board-\d+$/.test(path) || paths.indexOf(path) !== paths.lastIndexOf(path)) {
+      path = `/board-${id}`;
+    }
+    const selected = requested ? path === requested : index === 0;
+    return selected ? { id, name, path, emojis, posts } : { id, name, path };
+  });
+}
+
 function cookie(name, value, age) {
   return `${name}=${value}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Lax`;
 }
@@ -26,7 +42,7 @@ function redirect(response, location, cookies = []) {
   response.end();
 }
 
-function loginPage(response, status, message, label = "Sign in with Purdue Hackers ID") {
+function loginPage(response, status, message, board = "", label = "Sign in with Purdue Hackers ID") {
   response.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
   response.end(`<!doctype html>
 <html lang="en">
@@ -45,7 +61,7 @@ function loginPage(response, status, message, label = "Sign in with Purdue Hacke
   <main>
     <h1>Starboard</h1>
     <p>${message}</p>
-    <a href="/login">${label}</a>
+    <a href="/login${board ? "?board=" + board : ""}">${label}</a>
   </main>
 </body>
 </html>`);
@@ -107,6 +123,8 @@ export function createHandler(env = process.env) {
     const target = request.url;
     const queryStart = target.indexOf("?");
     const path = queryStart === -1 ? target : target.slice(0, queryStart);
+    const requested = queryStart === -1 ? null : new URLSearchParams(target.slice(queryStart)).get("board");
+    const board = isBoardPath(requested) ? requested : "";
 
     if (path === "/logout" && request.method === "POST") {
       if (request.headers.origin !== origin.origin) {
@@ -135,7 +153,7 @@ export function createHandler(env = process.env) {
           code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
           code_challenge_method: "S256",
         });
-        const flow = await seal(flowCookie, { verifier, state, nonce }, flowAge);
+        const flow = await seal(flowCookie, { verifier, state, nonce, board }, flowAge);
         redirect(response, location.href, [cookie(flowCookie, flow, flowAge)]);
         return;
       }
@@ -160,15 +178,16 @@ export function createHandler(env = process.env) {
           subject = tokens.claims()?.sub;
           if (!subject) throw new Error("Purdue Hackers ID subject is missing");
         } catch {
-          loginPage(response, 400, "Purdue Hackers ID couldn’t complete sign-in. Please try again.");
+          loginPage(response, 400, "Purdue Hackers ID couldn’t complete sign-in. Please try again.", flow.board);
           return;
         }
         const session = await seal(sessionCookie, { sub: subject }, sessionAge);
-        redirect(response, "/", [cookie(flowCookie, "", 0), cookie(sessionCookie, session, sessionAge)]);
+        redirect(response, flow.board || "/", [cookie(flowCookie, "", 0), cookie(sessionCookie, session, sessionAge)]);
         return;
       }
 
-      const file = files.get(path);
+      const boardPath = isBoardPath(path) ? path : "";
+      const file = files.get(boardPath ? "/" : path);
       if (!file) {
         response.writeHead(404).end();
         return;
@@ -176,12 +195,15 @@ export function createHandler(env = process.env) {
       const session = await unseal(request, sessionCookie);
       if (!session?.sub) {
         if (file[1] === "application/json") response.writeHead(401).end();
-        else loginPage(response, 200, "Sign in with your Purdue Hackers ID to view Starboard.");
+        else loginPage(response, 200, "Sign in with your Purdue Hackers ID to view Starboard.", boardPath);
         return;
       }
 
       const [filename, contentType] = file;
-      const contents = await readFile(resolve(root, filename));
+      let contents = await readFile(resolve(root, filename));
+      if (path === "/boards.json" && requested !== null) {
+        contents = Buffer.from(JSON.stringify(boardView(JSON.parse(contents), board)));
+      }
       if (filename === "index.html") response.setHeader("Referrer-Policy", "same-origin");
       response.writeHead(200, { "Content-Type": contentType, "Content-Length": contents.length });
       response.end(request.method === "HEAD" ? undefined : contents);
@@ -192,7 +214,7 @@ export function createHandler(env = process.env) {
       }
       // Avoid logging callback URLs, token responses or credentials.
       console.error("Starboard request failed:", error.code ?? error.name);
-      loginPage(response, 503, "Starboard is temporarily unavailable. Please try again.", "Try signing in");
+      loginPage(response, 503, "Starboard is temporarily unavailable. Please try again.", "", "Try signing in");
     }
   };
 }

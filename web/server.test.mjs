@@ -14,8 +14,8 @@ async function verifySignIn(t, clientSecret) {
   await writeFile(join(root, "index.html"), "<p>Private board</p>");
   await writeFile(join(root, "feed.json"), '["private post"]');
   const boards = [
-    { id: 1, name: "Stars", emojis: ["⭐"], posts: ["starred post"] },
-    { id: 2, name: "Upvotes", emojis: ["123456789012345678"], posts: ["upvoted post"] },
+    { id: 1, name: "Starboard", emojis: ["⭐"], posts: ["starred post"] },
+    { id: 2, name: "Fireboard", emojis: ["123456789012345678"], posts: ["upvoted post"] },
   ];
   await writeFile(join(root, "boards.json"), JSON.stringify(boards));
   const origin = "https://starboard.example";
@@ -94,14 +94,16 @@ async function verifySignIn(t, clientSecret) {
   assert.equal(feed.status, 401);
   assert.equal(await feed.text(), "");
   assert.match(feed.headers.get("cache-control"), /no-store/);
+  assert.match(await (await request("/fireboard")).text(), /href="\/login\?board=\/fireboard"/);
+  assert.equal((await request("/boards.json?board=/fireboard")).status, 401);
   const boardFeed = await request("/boards.json");
   assert.equal(boardFeed.status, 401);
   assert.equal(await boardFeed.text(), "");
   assert.equal((await request("/.feed.tmp")).status, 404);
   assert.equal((await request("/callback?code=code&state=unsolicited")).status, 400);
 
-  async function login() {
-    const response = await request("/login");
+  async function login(query = "") {
+    const response = await request("/login" + query);
     assert.equal(response.status, 303);
     const params = new URL(response.headers.get("location")).searchParams;
     assert.equal(params.get("scope"), "openid");
@@ -125,19 +127,33 @@ async function verifySignIn(t, clientSecret) {
   assert.equal(exchanges, 1);
   assert.doesNotMatch(denied.headers.get("set-cookie"), /starboard-session/);
 
-  flow = await login();
+  flow = await login(clientSecret ? "?board=//example.org" : "?board=/fireboard");
   const accepted = await callback(flow.state, flow.cookie);
   assert.equal(accepted.status, 303);
+  assert.equal(accepted.headers.get("location"), clientSecret ? "/" : "/fireboard");
   const session = accepted.headers.getSetCookie().find(value => value.startsWith("__Host-starboard-session="));
   assert.match(session, /Secure; HttpOnly; SameSite=Lax/);
   const headers = { cookie: session.split(";")[0] };
   const page = await request("/index.html", { headers });
   assert.equal(await page.text(), "<p>Private board</p>");
   assert.equal(page.headers.get("referrer-policy"), "same-origin");
+  assert.equal(await (await request("/fireboard", { headers })).text(), "<p>Private board</p>");
+  const view = async path => (await request("/boards.json?board=" + path, { headers })).json();
+  assert.deepEqual(await view("/fireboard"), [
+    { id: 1, name: "Starboard", path: "/starboard" },
+    { ...boards[1], path: "/fireboard" },
+  ]);
+  assert.deepEqual(await view("/"), await view("/starboard"));
+  assert.deepEqual((await view("/"))[0].posts, boards[0].posts);
+  assert.ok((await view("/gone")).every(board => !board.posts));
   assert.deepEqual(await (await request("/feed.json", { headers })).json(), ["private post"]);
   assert.deepEqual(await (await request("/boards.json", { headers })).json(), boards);
   assert.equal((await request("/feed.json", { headers: { cookie: headers.cookie + "invalid" } })).status, 401);
   assert.equal((await request("/logout", { method: "POST", headers })).status, 403);
+  const names = ["Fire Board", "Fire-Board", "login", "🔥", "board-1", "Top Stars"];
+  await writeFile(join(root, "boards.json"), JSON.stringify(names.map((name, id) => ({ id, name, posts: [] }))));
+  assert.deepEqual((await view("/")).map(board => board.path),
+    ["/board-0", "/board-1", "/board-2", "/board-3", "/board-4", "/top-stars"]);
   const logout = await request("/logout", { method: "POST", headers: { ...headers, origin } });
   assert.equal(logout.status, 303);
   assert.match(logout.headers.get("set-cookie"), /starboard-session=; Path=\/; Max-Age=0/);

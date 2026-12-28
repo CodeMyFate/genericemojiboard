@@ -34,7 +34,9 @@ Publishing makes repost text, authors’ and mentioned users’ server nicknames
 
 Create one Discord starboard per view and give it a name you want to see in the website's board picker, such as Stars, Fire, or Upvotes. Use `/starboards edit requirements` to set each board's `upvote-emojis`. Use ⭐ and 🔥 for the first two. For the custom Discord upvote emoji, pass its numeric Discord emoji ID. Set the vote threshold for each board as desired.
 
-Use the database query above to find the board IDs and set `WEB_STARBOARD_IDS` in the bot environment. For example, `WEB_STARBOARD_IDS=1,2,3,4` would show four boards in that order if those are their IDs. A nonempty list takes precedence over `WEB_STARBOARD_ID`. The original `/feed.json` represents the first configured board. The website loads the board views from `/boards.json`. Both endpoints require Purdue Hackers ID sign-in.
+Use the database query above to find the board IDs and set `WEB_STARBOARD_IDS` in the bot environment. For example, `WEB_STARBOARD_IDS=1,2,3,4` would show four boards in that order if those are their IDs. A nonempty list takes precedence over `WEB_STARBOARD_ID`. The original `/feed.json` represents the first configured board. Opening `/` selects the first board. The picker links to lowercase board names such as `/starboard` or `/fireboard`. Spaces become hyphens. Duplicate, reserved and emoji-only names use `/board-<id>`. Renaming a board can change its URL.
+
+The web service returns only the selected board’s posts and picker metadata at `/boards.json?board=/fireboard`. The original `/boards.json` still contains all boards. Both endpoints require Purdue Hackers ID sign-in.
 
 If you deploy with Compose, use these entries under the bot service's `environment`. Older deployment files may require the singular variable with `${WEB_STARBOARD_ID:?missing board ID}`. Replace that line with the optional form below, or keep a valid `WEB_STARBOARD_ID` in the deployment `.env` alongside the list.
 
