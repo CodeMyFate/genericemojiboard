@@ -13,6 +13,7 @@ A pretty good starboard bot.
  - Per-role permissions
  - Autostar channels
  - [Starboard website](web/README.md)
+ - [Production operations and recovery](docs/OPERATIONS.md)
  - [Purdue Hackers ID setup for the website](web/DEPLOY.md#upgrade-an-existing-deployment)
 
 ## Quickstart
