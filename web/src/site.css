@@ -159,6 +159,38 @@ time {
   white-space: pre-wrap;
 }
 
+.post-text > * + * {
+  margin-top: 0.6em;
+}
+
+.post-text :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700;
+  font-size: 1.1em;
+}
+
+.post-text h1 { font-size: 1.4em; }
+.post-text h2 { font-size: 1.25em; }
+.post-text ul { list-style: disc; }
+.post-text ol { list-style: decimal; }
+.post-text :is(ul, ol) { padding-inline-start: 1.5em; }
+.post-text a { text-decoration: underline; }
+
+.post-text blockquote {
+  border-inline-start: 3px solid var(--rule);
+  padding-inline-start: 0.75em;
+}
+
+.post-text :is(code, pre) {
+  background: var(--muted);
+  padding: 0.1em 0.25em;
+  border-radius: 4px;
+}
+
+.post-text pre {
+  white-space: pre-wrap;
+  padding: 0.75em;
+}
+
 .post-text:empty {
   display: none;
 }
