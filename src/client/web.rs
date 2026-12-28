@@ -54,6 +54,20 @@ fn mentioned_users(text: &str) -> BTreeSet<Id<UserMarker>> {
         .collect()
 }
 
+async fn display_name(
+    bot: &StarboardBot,
+    guild: Id<GuildMarker>,
+    id: Id<UserMarker>,
+) -> Option<String> {
+    if let Ok(Some(member)) = bot.cache.fog_member(bot, guild, id).await
+        && let Some(nickname) = &member.nickname
+    {
+        return Some(nickname.clone());
+    }
+    let user = bot.cache.fog_user(bot, id).await.ok()??;
+    Some(user.display_name().to_owned())
+}
+
 async fn mention_names(
     bot: &StarboardBot,
     guild: Id<GuildMarker>,
@@ -61,15 +75,8 @@ async fn mention_names(
 ) -> BTreeMap<Id<UserMarker>, String> {
     let mut names = BTreeMap::new();
     for id in mentioned_users(text) {
-        if let Ok(Some(member)) = bot.cache.fog_member(bot, guild, id).await
-            && let Some(nickname) = &member.nickname
-        {
-            names.insert(id, nickname.clone());
-            continue;
-        }
-        // Keep the original token when Discord can't resolve a user.
-        if let Ok(Some(user)) = bot.cache.fog_user(bot, id).await {
-            names.insert(id, user.display_name().to_owned());
+        if let Some(name) = display_name(bot, guild, id).await {
+            names.insert(id, name);
         }
     }
     names
@@ -112,8 +119,8 @@ async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Option<BoardFe
         return Ok(None);
     }
     let forum = bot.cache.is_channel_forum(guild, channel);
-    let rows = sqlx::query_as::<_, (i64, i64, Option<i64>, i16)>(
-        "SELECT m.channel_id, m.message_id, s.starboard_message_id, s.last_known_point_count
+    let rows = sqlx::query_as::<_, (i64, i64, i64, Option<i64>, i16)>(
+        "SELECT m.channel_id, m.message_id, m.author_id, s.starboard_message_id, s.last_known_point_count
          FROM starboard_messages s JOIN messages m USING (message_id)
          WHERE s.starboard_id = $1 AND m.guild_id = $2 AND NOT m.trashed AND NOT m.is_nsfw
          ORDER BY CASE WHEN $3 THEN m.message_id ELSE COALESCE(s.starboard_message_id, m.message_id) END DESC LIMIT 100",
@@ -124,7 +131,7 @@ async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Option<BoardFe
     .fetch_all(&bot.pool)
     .await?;
 
-    for (source, original, repost, points) in rows {
+    for (source, original, author_id, repost, points) in rows {
         let repost = repost.filter(|_| !web_only);
         let destination = match repost {
             None => source.into_id(),
@@ -146,6 +153,7 @@ async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Option<BoardFe
             continue;
         };
         let link = fmt_message_link(guild, source, original);
+        let name = display_name(bot, guild, author_id.into_id()).await;
         if repost.is_none() {
             let image = message
                 .attachments
@@ -165,7 +173,7 @@ async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Option<BoardFe
                 url: link,
                 time: message_id.timestamp(),
                 points,
-                author: message.author.name.clone(),
+                author: name.unwrap_or_else(|| message.author.name.clone()),
                 avatar: message
                     .author
                     .avatar
@@ -187,7 +195,7 @@ async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Option<BoardFe
             url: fmt_message_link(guild, destination, message_id),
             time: message_id.timestamp(),
             points,
-            author: author.name.clone(),
+            author: name.unwrap_or_else(|| author.name.clone()),
             avatar: author.icon_url.clone().filter(|url| discord_image(url)),
             mentions: mention_names(bot, guild, &text).await,
             text,

@@ -6,7 +6,7 @@ Follow the [deployment guide](DEPLOY.md) for an upgrade or fresh installation. T
 
 ## Enable a board
 
-Publishing makes repost text, author names, mentioned users’ server nicknames, display names or usernames, avatars, scores, Discord links and image URLs visible to everyone who can access the site. Discord channel permissions and manager roles do not protect these files. Only select a board whose content can be shared with that audience.
+Publishing makes repost text, authors’ and mentioned users’ server nicknames, display names or usernames, avatars, scores, Discord links and image URLs visible to everyone who can access the site. Discord channel permissions and manager roles do not protect these files. Only select a board whose content can be shared with that audience.
 
 1. Look up the board in the bot's PostgreSQL database.
 
