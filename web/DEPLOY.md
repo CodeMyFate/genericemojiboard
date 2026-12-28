@@ -1,5 +1,18 @@
 # Starboard installation and PostgreSQL migration
 
+## After initial setup
+
+For subsequent updates, run the commands below. The bot applies any pending SQLx migrations at startup. Preserve the deployment .env, Compose file, Caddyfile, and volumes.
+
+```bash
+git -C app pull --ff-only
+podman compose build bot starboard-web
+podman compose up -d bot starboard-web
+podman compose logs --tail=80 bot starboard-web
+```
+
+If the change updates the webpage formatting itself, run `podman compose up -d --force-recreate --no-deps bot` and `podman compose up -d starboard-web` instead.
+
 ## Upgrade an existing deployment
 
 Keep the existing deployment directory, Compose project name, database volume, and bot settings. The Starboard name applies to the website and the Purdue Hackers ID application. Select the existing Discord board by its configured `WEB_STARBOARD_ID`.
@@ -395,13 +408,4 @@ Take a backup before upgrades. Run from `~/starboard` on the VPS.
   sudo docker compose exec -T db pg_restore --list < "$file.partial" > /dev/null
   mv "$file.partial" "$file"
 )
-```
-
-For subsequent updates, after checking the backup succeeded, run the commands below. The bot applies any pending SQLx migrations at startup. Preserve the deployment .env, Compose file, Caddyfile, and volumes.
-
-```bash
-git -C app pull --ff-only
-podman compose build bot starboard-web
-podman compose up -d bot starboard-web
-podman compose logs --tail=80 bot starboard-web
 ```
