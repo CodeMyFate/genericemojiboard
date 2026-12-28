@@ -228,6 +228,7 @@ time {
 }
 
 .score {
+  flex-wrap: wrap;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;

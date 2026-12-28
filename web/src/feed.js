@@ -1,3 +1,4 @@
+import { reactionImage } from "./reaction.js";
 import { renderMessage } from "./markdown.js";
 
 const feed = document.querySelector("#feed");
@@ -7,7 +8,7 @@ const count = document.querySelector("#count");
 const template = document.querySelector("#post-template");
 const picker = document.querySelector("#board-picker");
 const select = document.querySelector("#board");
-const customEmoji = /^\d{10,20}$/;
+const boardReactions = document.querySelector("#board-reactions");
 let boards = [];
 let selectedId = "";
 let previous;
@@ -28,6 +29,13 @@ function picture(url, className, alt) {
   img.onerror = () => img.remove();
   img.src = url;
   return img;
+}
+
+function reaction(emoji) {
+  const { src, alt } = reactionImage(emoji);
+  const image = picture(src, "", alt);
+  if (alt) image.onerror = () => image.replaceWith(alt);
+  return image;
 }
 
 function card(post, emojis) {
@@ -58,14 +66,7 @@ function card(post, emojis) {
   }
 
   const score = element.querySelector(".score");
-  for (const emoji of emojis) {
-    if (customEmoji.test(emoji)) {
-      score.append(picture(`https://cdn.discordapp.com/emojis/${emoji}.png`, "", ""));
-    } else {
-      score.append(emoji);
-    }
-  }
-  score.append(String(post.points));
+  score.append(...emojis.map(reaction), String(post.points));
   element.querySelector(".post-meta a").href = post.url;
   return element;
 }
@@ -74,6 +75,7 @@ function render() {
   const board = boards.find(item => String(item.id) === selectedId);
   const posts = board?.posts ?? [];
   const sorted = topFirst ? [...posts].sort((a, b) => b.points - a.points) : posts;
+  boardReactions.replaceChildren(...(board?.emojis ?? []).map(reaction));
   sizes.disconnect();
   feed.replaceChildren(...sorted.map(post => card(post, board.emojis)));
   for (const item of feed.children) sizes.observe(item);
@@ -86,9 +88,7 @@ function updateBoards(next) {
     selectedId = next.length ? String(next[0].id) : "";
   }
   const currentOptions = [...select.options].map(option => [option.value, option.text]);
-  const options = next.map(board => [
-    String(board.id), [...board.emojis.filter(emoji => !customEmoji.test(emoji)), board.name].join(" "),
-  ]);
+  const options = next.map(board => [String(board.id), board.name]);
   if (JSON.stringify(options) !== JSON.stringify(currentOptions)) {
     select.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
   }

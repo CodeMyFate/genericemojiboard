@@ -34,6 +34,7 @@ const sortOptions = [
       <label id="board-picker" hidden>
         Board
         <select id="board"></select>
+        <span id="board-reactions" class="score" aria-hidden="true"></span>
       </label>
       <div class="feed-toolbar">
         <SegmentedToggle name="sort" label="Sort posts" options={sortOptions} value="latest" />
@@ -51,6 +52,7 @@ const sortOptions = [
       <div class="wrap">
         <span>
           Pixel icons by <Link href="https://github.com/hackernoon/pixel-icon-library">HackerNoon</Link>
+          · <Link href="https://github.com/jdecked/twemoji">Twemoji</Link> by Twitter and contributors
           · <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link>
         </span>
         <form action="/logout" method="post">
