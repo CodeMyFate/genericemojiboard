@@ -10,7 +10,10 @@ use serde::Serialize;
 use tokio::fs;
 use twilight_model::{
     channel::message::embed::Embed,
-    id::{Id, marker::UserMarker},
+    id::{
+        Id,
+        marker::{GuildMarker, UserMarker},
+    },
 };
 use twilight_util::snowflake::Snowflake;
 
@@ -51,12 +54,22 @@ fn mentioned_users(text: &str) -> BTreeSet<Id<UserMarker>> {
         .collect()
 }
 
-async fn usernames(bot: &StarboardBot, text: &str) -> BTreeMap<Id<UserMarker>, String> {
+async fn mention_names(
+    bot: &StarboardBot,
+    guild: Id<GuildMarker>,
+    text: &str,
+) -> BTreeMap<Id<UserMarker>, String> {
     let mut names = BTreeMap::new();
     for id in mentioned_users(text) {
+        if let Ok(Some(member)) = bot.cache.fog_member(bot, guild, id).await
+            && let Some(nickname) = &member.nickname
+        {
+            names.insert(id, nickname.clone());
+            continue;
+        }
         // Keep the original token when Discord can't resolve a user.
         if let Ok(Some(user)) = bot.cache.fog_user(bot, id).await {
-            names.insert(id, user.name.clone());
+            names.insert(id, user.display_name().to_owned());
         }
     }
     names
@@ -158,7 +171,7 @@ async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Option<BoardFe
                     .avatar
                     .map(|a| a.global_avatar(message.author_id)),
                 text: message.content.clone(),
-                mentions: usernames(bot, &message.content).await,
+                mentions: mention_names(bot, guild, &message.content).await,
                 image,
             });
             continue;
@@ -176,7 +189,7 @@ async fn snapshot(bot: &StarboardBot, id: i32) -> StarboardResult<Option<BoardFe
             points,
             author: author.name.clone(),
             avatar: author.icon_url.clone().filter(|url| discord_image(url)),
-            mentions: usernames(bot, &text).await,
+            mentions: mention_names(bot, guild, &text).await,
             text,
             image: embed_image(embed),
         });
