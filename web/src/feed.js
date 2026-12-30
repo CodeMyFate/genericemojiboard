@@ -53,10 +53,12 @@ function card(post, emojis) {
   const time = element.querySelector("time");
   time.dateTime = date.toISOString();
   time.title = date.toLocaleString();
-  time.textContent = date.toLocaleDateString(undefined, {
+  time.textContent = date.toLocaleString(undefined, {
     month: "short",
     day: "numeric",
     year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   });
 
   const body = element.querySelector(".post-text");

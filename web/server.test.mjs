@@ -94,6 +94,10 @@ async function verifySignIn(t, clientSecret) {
   assert.equal(feed.status, 401);
   assert.equal(await feed.text(), "");
   assert.match(feed.headers.get("cache-control"), /no-store/);
+  const trailingSlash = await request("/starboard/");
+  assert.equal(trailingSlash.status, 303);
+  assert.equal(trailingSlash.headers.get("location"), "/starboard");
+  assert.match(await (await request("/starboard")).text(), /href="\/login\?board=\/starboard"/);
   assert.match(await (await request("/fireboard")).text(), /href="\/login\?board=\/fireboard"/);
   assert.equal((await request("/boards.json?board=/fireboard")).status, 401);
   const boardFeed = await request("/boards.json");

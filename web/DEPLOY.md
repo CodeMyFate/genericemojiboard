@@ -7,11 +7,11 @@ For subsequent updates, run the commands below. The bot applies any pending SQLx
 ```bash
 git -C app pull --ff-only
 podman compose build bot starboard-web
-podman compose up -d bot starboard-web
+podman compose up -d --force-recreate --no-deps bot starboard-web
 podman compose logs --tail=80 bot starboard-web
 ```
 
-If the change updates the webpage formatting itself, run `podman compose up -d --force-recreate --no-deps bot` and `podman compose up -d starboard-web` instead.
+The bot embeds the page and `starboard-web` serves the board URLs. Recreate both after a routing update. If the bot was already recreated and board URLs return 404, run `podman compose up -d --force-recreate --no-deps starboard-web`.
 
 ## Upgrade an existing deployment
 
@@ -52,7 +52,7 @@ For host-managed Caddy, follow this upgrade section. The Caddy administrator han
 
    ```sh
    podman compose build bot starboard-web
-   podman compose up -d --no-deps bot starboard-web
+   podman compose up -d --force-recreate --no-deps bot starboard-web
    podman compose logs --tail=50 bot starboard-web
    ```
 

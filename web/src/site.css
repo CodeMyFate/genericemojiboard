@@ -133,12 +133,13 @@ main {
 
 .byline {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr;
   align-items: center;
-  gap: 0.5rem;
+  column-gap: 0.5rem;
 }
 
 .avatar {
+  grid-row: span 2;
   display: grid;
   width: 2rem;
   height: 2rem;
@@ -152,7 +153,6 @@ main {
 
 time {
   font-family: var(--ph-font-mono);
-  white-space: nowrap;
 }
 
 .post-text {
@@ -274,15 +274,5 @@ time {
   .starboard-art {
     position: static;
     translate: none;
-  }
-}
-
-@media (max-width: 22rem) {
-  .byline {
-    grid-template-columns: auto 1fr;
-  }
-
-  .byline time {
-    grid-column: 2;
   }
 }

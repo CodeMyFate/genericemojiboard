@@ -186,6 +186,10 @@ export function createHandler(env = process.env) {
         return;
       }
 
+      if (path.endsWith("/") && isBoardPath(path.slice(0, -1))) {
+        redirect(response, path.slice(0, -1));
+        return;
+      }
       const boardPath = isBoardPath(path) ? path : "";
       const file = files.get(boardPath ? "/" : path);
       if (!file) {
